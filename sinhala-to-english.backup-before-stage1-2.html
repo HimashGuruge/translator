@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%232563EB'/><circle cx='49' cy='15' r='4.5' fill='%2393C5FD'/><g stroke='%23fff' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M14 26h30'/><path d='M38 18l8 8-8 8'/><path d='M50 38H20'/><path d='M26 46l-8-8 8-8'/></g></svg>">
+<title>Sinhala → English Translator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Sinhala:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          sinhala: ['"Noto Sans Sinhala"', '"Iskoola Pota"', 'sans-serif'],
+          mono: ['Consolas', '"Courier New"', 'monospace']
+        }
+      }
+    }
+  }
+</script>
+<style>
+  /* ===== Clean modern theme: soft white surface, one calm blue accent ===== */
+  :root{
+    --paper:#F5F7FA;      /* page background — light cool gray */
+    --card:#FFFFFF;       /* white card */
+    --sunk:#F8FAFC;       /* soft gray inside cards (text boxes) */
+    --ink:#0F172A;        /* near-black text */
+    --muted:#475569;      /* gray text */
+    --faint:#94A3B8;      /* fainter text / placeholders */
+    --line:#E2E8F0;       /* soft hairline */
+    --line-strong:#CBD5E1;/* stronger hairline */
+    --accent:#2563EB;     /* calm blue — the one accent color */
+    --accent-deep:#1D4ED8;
+    --accent-soft:#EFF6FF;
+  }
+  body{ background:var(--paper); color:var(--ink); }
+
+  /* small helper: hide the default triangle marker on <summary> */
+  summary::-webkit-details-marker { display: none; }
+  /* gentle fade-in when a translation result appears */
+  @keyframes fadeSlide { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+  .fade-in { animation: fadeSlide 0.3s ease both; }
+
+  /* card surfaces */
+  .paper-card{ background:var(--card); border:1px solid var(--line); border-radius:16px; box-shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 24px -14px rgba(15,23,42,.14); }
+  .paper-pill{ background:var(--card); border:1px solid var(--line); border-radius:9999px; box-shadow:0 1px 2px rgba(15,23,42,.04), 0 6px 18px -12px rgba(15,23,42,.14); }
+  .paper-sunk.paper-sunk{ background:var(--sunk); border:1px solid var(--line); border-radius:12px; transition:border-color .15s ease, box-shadow .15s ease, background .15s ease; }
+  .paper-sunk:focus{ outline:none; border-color:var(--accent); background:var(--card); box-shadow:0 0 0 4px rgba(37,99,235,.12); }
+  .paper-sunk::placeholder{ color:var(--faint); }
+
+  /* buttons */
+  .btn-primary{ background:var(--accent); color:#fff; border-radius:12px; font-weight:600; box-shadow:0 1px 2px rgba(29,78,216,.25), 0 8px 20px -12px rgba(29,78,216,.5); transition:background .15s ease, transform .1s ease; }
+  .btn-primary:hover{ background:var(--accent-deep); }
+  .btn-primary:active{ transform:scale(.985); }
+  .btn-primary:disabled{ opacity:.5; cursor:not-allowed; }
+  .btn-ghost{ background:var(--card); color:var(--muted); border:1px solid var(--line-strong); border-radius:10px; font-weight:500; transition:color .15s ease, border-color .15s ease, background .15s ease, transform .1s ease; }
+  .btn-ghost:hover{ color:var(--accent-deep); border-color:#93C5FD; background:var(--accent-soft); }
+  .btn-ghost:active{ transform:scale(.985); }
+  .btn-ghost:disabled{ opacity:.5; cursor:not-allowed; }
+  /* output box */
+  .outbase{ border:1px solid var(--line); border-radius:12px; background:var(--sunk); font-size:1.25rem; line-height:1.75; white-space:pre-wrap; word-break:break-word; }
+
+  /* status box — semantic colors (blue / green / red), soft tones */
+  .st-loading{ background:var(--accent-soft); color:var(--accent-deep); border:1px solid #BFDBFE; }
+  .st-success{ background:#ECFDF5; color:#047857; border:1px solid #A7F3D0; }
+  .st-error{ background:#FEF2F2; color:#B91C1C; border:1px solid #FECACA; }
+
+  /* small color helpers (also used by the JS-rendered parts) */
+  .chip-accent{ background:var(--accent-soft); color:var(--accent-deep); }
+  .link-accent{ color:var(--accent); font-weight:600; }
+  .link-accent:hover{ text-decoration:underline; }
+  .keycap{ border:1px solid var(--line-strong); background:var(--card); border-radius:6px; padding:1.5px 6px; font-weight:600; color:var(--muted); box-shadow:0 1px 0 var(--line-strong); }
+  /* typing-hints toggle: highlighted while hints are on */
+  #hintToggle.hint-on{ color:var(--accent-deep); border-color:#93C5FD; background:var(--accent-soft); }
+  /* ghost-text layer: sits exactly on top of the textarea; only the suggested
+     word is visible (the rest of the layer text is transparent) */
+  #ghostLayer{ display:none; position:absolute; pointer-events:none; overflow:hidden; z-index:5; color:transparent; }
+  #ghostLayer .ghost-word{ color:var(--muted); }
+  /* numbered picker floating inside the box's bottom-left corner */
+  #hintPicker{
+    position:absolute; left:10px; bottom:8px; z-index:6;
+    display:flex; align-items:center; gap:2px;
+    background:var(--card); border:1px solid var(--line-strong); border-radius:10px;
+    padding:3px 6px; box-shadow:0 2px 10px rgba(0,0,0,.10);
+    font-size:12px; color:var(--muted);
+  }
+  #hintPicker .pick-label{ padding:0 4px; font-weight:600; }
+  #hintPicker button{ border:0; background:transparent; cursor:pointer; padding:2px 5px; border-radius:6px; font-size:12.5px; color:var(--muted); }
+  #hintPicker button b{ color:var(--accent-deep); margin-right:3px; }
+  #hintPicker button:hover{ background:var(--accent-soft); }
+  .text-ink{ color:var(--ink); }
+  .text-muted{ color:var(--muted); }
+  .text-faint{ color:var(--faint); }
+  .text-accent{ color:var(--accent); }
+  .bg-card{ background:var(--card); }
+  .bg-accent{ background:var(--accent); }
+  .border-line{ border-color:var(--line); }
+  .border-line-strong{ border-color:var(--line-strong); }
+
+  /* small floating button that sits on top of the sunken box (Paste) */
+  .btn-float{ background:var(--card); color:var(--muted); border:1px solid var(--line-strong); border-radius:8px; padding:4px 10px; font-size:12px; font-weight:500; box-shadow:0 1px 2px rgba(15,23,42,.06); transition:color .15s ease, border-color .15s ease, background .15s ease; }
+  .btn-float:hover{ color:var(--accent-deep); border-color:#93C5FD; background:var(--accent-soft); }
+
+  /* collapsible panel titles (Settings, History) */
+  .panel-title{ color:var(--muted); transition:color .15s ease; }
+  .panel-title:hover{ color:var(--ink); }
+
+  /* key-count pill in Settings */
+  .key-ok{ background:#ECFDF5; color:#047857; }
+  .key-bad{ background:#FEF2F2; color:#B91C1C; }
+
+  /* history rows */
+  .hist-row{ transition:background .15s ease; }
+  .hist-row:hover{ background:#F8FAFC; }
+  .btn-del{ border:1px solid var(--line-strong); border-radius:8px; padding:4px 10px; font-size:12px; color:var(--faint); opacity:0; transition:opacity .15s ease, border-color .15s ease, color .15s ease; }
+  .group:hover .btn-del{ opacity:1; }
+  .btn-del:hover{ border-color:#FCA5A5; color:#DC2626; }
+
+  /* markdown pieces rendered inside the output box */
+  .md-code{ background:#F1F5F9; border:1px solid var(--line); border-radius:6px; padding:1.5px 6px; font-family:Consolas,'Courier New',monospace; font-size:.85em; }
+  .md-th{ background:#F8FAFC; font-weight:600; }
+  .md-td, .md-th{ border:1px solid var(--line-strong); padding:6px 12px; }
+  .md-quote{ border-left:4px solid #BFDBFE; padding-left:12px; color:var(--muted); margin:8px 0; }
+  .md-hr{ border:0; border-top:1px solid var(--line); margin:14px 0; }
+  .md-list{ margin-left:20px; list-style:disc; }
+  .md-ol{ margin-left:20px; list-style:decimal; }
+  .md-list li::marker, .md-ol li::marker{ color:var(--faint); }
+
+  /* visible keyboard focus everywhere */
+  button:focus-visible, summary:focus-visible, a:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+
+  /* respect the reduced-motion preference */
+  @media (prefers-reduced-motion: reduce){
+    .fade-in{ animation:none; }
+    .btn-primary, .btn-ghost, .btn-float, .paper-sunk{ transition:none; }
+  }
+</style>
+</head>
+<body class="min-h-screen font-sans antialiased">
+
+<div class="w-full px-4 py-8 sm:px-8 sm:py-10">
+
+  <!-- Header -->
+  <header class="mb-8 text-center">
+    <div class="paper-pill mb-5 inline-flex items-center gap-2 px-4 py-1.5 text-[13px] font-medium text-muted">
+      <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
+      Powered by Google Gemini
+    </div>
+    <h1 class="text-3xl font-extrabold tracking-tight sm:text-4xl">
+      <span class="font-sinhala">සිංහල</span>
+      <span class="mx-2 text-accent">→</span>
+      <span class="text-accent">English</span>
+    </h1>
+  </header>
+
+  <!-- Settings: API keys + model -->
+  <details id="settingsPanel" class="paper-card mb-6">
+    <summary class="panel-title flex cursor-pointer list-none items-center gap-2.5 px-6 py-5 text-[15px] font-semibold">
+      <span>⚙️</span>
+      <span>Settings — API Keys &amp; Model</span>
+      <span id="keyState" class="ml-auto"></span>
+    </summary>
+    <div class="border-t border-line px-6 py-6">
+      <label for="apiKeys" class="mb-1.5 block text-[13px] font-semibold text-muted">Gemini API keys</label>
+      <textarea id="apiKeys" rows="3" spellcheck="false" autocomplete="off" placeholder="Paste one API key per line"
+        class="paper-sunk w-full px-4 py-3 font-mono text-[13px] leading-relaxed"></textarea>
+      <p class="mt-3 text-[13px] leading-relaxed text-faint">
+        Paste <b class="text-muted">one key per line</b>. The app tries them in order and
+        <b class="text-muted">automatically switches to the next key</b> if one does not work.
+        Keys are saved only in this browser (sent only to Google).
+        Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank" class="link-accent">aistudio.google.com</a>.
+      </p>
+
+      <div class="mt-6">
+        <label for="nvidiaKey" class="mb-1.5 block text-[13px] font-semibold text-muted">NVIDIA API key — backup provider</label>
+        <input id="nvidiaKey" type="text" spellcheck="false" autocomplete="off" placeholder="nvapi-..."
+          value=""
+          class="paper-sunk w-full px-4 py-3 font-mono text-[13px]">
+        <p class="mt-2 text-[13px] leading-relaxed text-faint">
+          If <b class="text-muted">all Gemini keys fail</b>, the app automatically tries NVIDIA
+          (Nemotron-3 Ultra model) as a backup. The key is saved only in this browser (sent only to NVIDIA).
+        </p>
+      </div>
+
+      <div class="mt-6">
+        <label for="model" class="mb-1.5 block text-[13px] font-semibold text-muted">Model</label>
+        <select id="model" class="paper-sunk w-full px-3.5 py-2.5 text-sm">
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (fast, recommended)</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash (highest quality)</option>
+          <option value="gemini-3.6-flash">gemini-3.6-flash (stable)</option>
+        </select>
+      </div>
+
+      <div class="mt-6">
+        <div class="mb-2 flex items-center justify-between gap-3">
+          <span class="text-[13px] font-semibold text-muted">My words — personal dictionary</span>
+          <button id="vocabReset" type="button" title="Forget all learned words" class="btn-ghost shrink-0 px-3 py-1 text-[12px]">
+            Reset
+          </button>
+        </div>
+        <div id="vocabList" class="flex flex-wrap gap-1.5 text-[13px]"></div>
+        <p class="mt-2 text-[13px] leading-relaxed text-faint">
+          Words learned from your typing and accepted hints. They power <b class="text-muted">instant hints</b>
+          while you type and teach the AI <b class="text-muted">your Singlish style</b>. Saved only in this browser.
+        </p>
+      </div>
+    </div>
+  </details>
+
+  <!-- Input + Output: side-by-side on wide screens, stacked on small screens -->
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+
+  <!-- Input -->
+  <section class="paper-card flex flex-col p-6 sm:p-7">
+    <div class="mb-3 flex items-center justify-between gap-3">
+      <label for="input" id="inputLabel" class="text-[15px] font-semibold text-muted">
+        Sinhala text <span class="font-sinhala font-normal text-faint">(සිංහල)</span>
+      </label>
+      <div class="flex shrink-0 items-center gap-2">
+        <button id="hintToggle" type="button" title="Turn next-word typing hints on or off" class="btn-ghost shrink-0 px-3.5 py-1.5 text-[13px]">
+          💡 Hints
+        </button>
+        <button id="cleanBtn" type="button" title="Empty the text box — remove all typed text" class="btn-ghost shrink-0 px-3.5 py-1.5 text-[13px]">
+          🧹 Clean
+        </button>
+      </div>
+    </div>
+    <div class="relative flex min-h-[240px] flex-1 flex-col">
+      <textarea id="input" rows="6" placeholder="මෙතැනට සිංහල ලියන්න..."
+        class="paper-sunk font-sinhala min-h-[240px] w-full flex-1 resize-y px-4 py-3.5 text-lg leading-8"></textarea>
+      <!-- Ghost text: the suggested word appears in faded grey right after
+           your cursor, INSIDE the box (like a phone keyboard) -->
+      <div id="ghostLayer" aria-hidden="true"><span id="ghostText"></span></div>
+      <!-- Numbered picker: press 1 / 2 / 3 (or click) to pick a suggestion -->
+      <div id="hintPicker" class="hidden"></div>
+      <button id="pasteBtn" type="button" title="Paste text into this box (then Ctrl+V if Chrome blocks clipboard)" class="btn-float absolute bottom-2 right-2.5">
+        📋 Paste
+      </button>
+    </div>
+    <div class="mt-5 flex gap-4">
+      <button id="translateBtn" class="btn-primary flex-1 px-6 py-3.5 text-[15px]">
+        Translate → English
+      </button>
+    </div>
+    <div id="status" class="hidden"></div>
+  </section>
+
+  <!-- Output -->
+  <section class="paper-card flex flex-col p-6 sm:p-7">
+    <div class="mb-4 flex items-center justify-between">
+      <span id="outTitle" class="text-[15px] font-semibold text-muted">English output</span>
+      <div class="flex items-center gap-2">
+        <button id="speakBtn" class="btn-ghost px-4 py-2 text-[13px]">
+          🔊 Speak
+        </button>
+        <button id="copyBtn" class="btn-ghost px-4 py-2 text-[13px]">
+          📋 Copy
+        </button>
+      </div>
+    </div>
+    <div id="output" data-placeholder="1"
+      class="outbase min-h-[240px] flex-1 p-5 text-faint sm:p-6">Your English translation will appear here.</div>
+  </section>
+
+  </div>
+
+  <!-- History: recent translations, saved in this browser -->
+  <details id="historyPanel" class="paper-card mt-6">
+    <summary class="panel-title flex cursor-pointer list-none items-center gap-2.5 px-6 py-5 text-[15px] font-semibold">
+      <span>🕘</span>
+      <span>History — recent translations</span>
+      <span id="historyCount" class="ml-auto text-[13px] font-medium text-faint"></span>
+    </summary>
+    <div id="historyList" class="border-t border-line"></div>
+  </details>
+
+  <p class="mt-8 text-center text-[13px] text-faint">Press <kbd class="keycap font-sans text-xs">Ctrl</kbd>+<kbd class="keycap font-sans text-xs">Enter</kbd> inside the box to translate quickly. Hints appear inside the box — press <kbd class="keycap font-sans text-xs">Tab</kbd> or <kbd class="keycap font-sans text-xs">1</kbd> to accept, <kbd class="keycap font-sans text-xs">2</kbd>/<kbd class="keycap font-sans text-xs">3</kbd> to pick another, <kbd class="keycap font-sans text-xs">Esc</kbd> to hide.</p>
+
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const input = $('input');
+const output = $('output');
+const statusBox = $('status');
+const translateBtn = $('translateBtn');
+const copyBtn = $('copyBtn');
+const cleanBtn = $('cleanBtn');
+const pasteBtn = $('pasteBtn');
+const apiKeysEl = $('apiKeys');
+const nvidiaKeyEl = $('nvidiaKey');
+const modelSelect = $('model');
+const keyState = $('keyState');
+const speakBtn = $('speakBtn');
+const historyList = $('historyList');
+const historyCount = $('historyCount');
+
+const LS_KEYS = 'sinhala_translator_keys';
+const LS_MODEL = 'sinhala_translator_model';
+const LS_NVIDIA = 'sinhala_translator_nvidia_key';
+const LS_HISTORY = 'sinhala_translator_history';
+
+// Backup provider: NVIDIA NIM (OpenAI-compatible chat completions)
+const NVIDIA_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
+
+// Translation direction is fixed: Sinhala → English
+const direction = 'si2en';
+
+// Output styling helpers (class list swapped in JS — keep in sync with .outbase in <style>)
+const OUT_BASE = 'outbase min-h-[240px] flex-1 p-5 sm:p-6';
+function showPlaceholder(){
+  output.className = OUT_BASE + ' text-faint';
+  output.dataset.placeholder = '1';
+}
+function hidePlaceholder(){
+  output.className = OUT_BASE + ' text-ink';
+  delete output.dataset.placeholder;
+}
+
+// Get the list of keys from the textarea (one per line)
+function getKeys(){
+  return apiKeysEl.value
+    .split('\n')
+    .map(s => s.trim())
+    .filter(s => s.length > 0);
+}
+
+// NVIDIA backup key (single key from the Settings box)
+function getNvidiaKey(){
+  return nvidiaKeyEl.value.trim();
+}
+
+// Load saved keys + model
+function loadSaved(){
+  const fileKeys = getKeys(); // keys pre-filled from the file
+  const savedRaw = localStorage.getItem(LS_KEYS);
+  let keys;
+  if(savedRaw){
+    // Keep the keys saved in the browser, and ADD any new keys from the file
+    const saved = savedRaw.split('\n').map(s => s.trim()).filter(s => s.length > 0);
+    keys = saved.slice();
+    for(const k of fileKeys){
+      if(keys.indexOf(k) === -1) keys.push(k);
+    }
+  } else {
+    keys = fileKeys.slice();
+  }
+  apiKeysEl.value = keys.join('\n');
+  if(keys.length > 0){
+    localStorage.setItem(LS_KEYS, keys.join('\n'));
+  }
+  const savedModel = localStorage.getItem(LS_MODEL);
+  if(savedModel && Array.from(modelSelect.options).some(o => o.value === savedModel)){
+    modelSelect.value = savedModel;
+  }
+  const savedNv = localStorage.getItem(LS_NVIDIA);
+  if(savedNv) nvidiaKeyEl.value = savedNv;
+  updateKeyState();
+}
+function updateKeyState(){
+  const count = getKeys().length;
+  const parts = [];
+  if(count > 0) parts.push(count + ' Gemini key' + (count > 1 ? 's' : ''));
+  if(getNvidiaKey()) parts.push('NVIDIA');
+  const base = 'ml-auto inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ';
+  keyState.textContent = parts.length ? ('✓ ' + parts.join(' + ') + ' saved') : '✗ no key yet';
+  keyState.className = base + (parts.length ? 'key-ok' : 'key-bad');
+}
+
+apiKeysEl.addEventListener('input', () => {
+  localStorage.setItem(LS_KEYS, apiKeysEl.value.trim());
+  updateKeyState();
+});
+nvidiaKeyEl.addEventListener('input', () => {
+  localStorage.setItem(LS_NVIDIA, nvidiaKeyEl.value.trim());
+  updateKeyState();
+});
+modelSelect.addEventListener('change', () => {
+  localStorage.setItem(LS_MODEL, modelSelect.value);
+});
+
+// Status box (style classes per type — see .st-* in <style>)
+const STATUS_STYLES = {
+  error:   'st-error',
+  loading: 'st-loading',
+  success: 'st-success'
+};
+const SPINNER = '<span class="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"></span>';
+function setStatus(type, html){
+  statusBox.className = 'mt-5 flex items-center gap-2.5 rounded-xl px-5 py-4 text-[15px] font-medium ' + (STATUS_STYLES[type] || '');
+  statusBox.innerHTML = html;
+}
+function clearStatus(){
+  statusBox.className = 'hidden';
+  statusBox.innerHTML = '';
+}
+
+// Wrong-script guard: the model sometimes returns stray words in the wrong script
+// (e.g. Amharic/Ge'ez words like "ባዶ"). Such answers are rejected and the next key is tried.
+// Scripts listed here never belong in these translations: Ethiopic, Devanagari, Bengali,
+// Gurmukhi, Gujarati, Oriya, Tamil, Telugu, Kannada, Malayalam, Arabic, Cyrillic,
+// Greek, Hebrew, Thai, Myanmar, Khmer. (Sinhala letters 0D80-0DFF are NOT included.)
+const BAD_SCRIPTS_RE = /[\u0370-\u03FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0900-\u097F\u0980-\u09FF\u0A00-\u0A7F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0D00-\u0D4F\u0E00-\u0E7F\u1000-\u109F\u1200-\u137F\u1780-\u17FF]/;
+const SINHALA_RE = /[\u0D80-\u0DFF]/;
+function hasWrongScript(text){
+  if(BAD_SCRIPTS_RE.test(text)) return true;
+  // Sinhala letters never belong in an English answer
+  if(SINHALA_RE.test(text)) return true;
+  return false;
+}
+
+// fetch with a timeout: if the network hangs, the request fails after 45s instead
+// of hanging forever (a hung request used to be able to lock the buttons)
+async function fetchWithTimeout(url, options, ms){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms || 45000);
+  // If the caller passed their own signal, honour it too (cancel from outside)
+  const outer = options && options.signal;
+  if(outer){
+    if(outer.aborted) ctrl.abort();
+    else outer.addEventListener('abort', () => ctrl.abort(), { once: true });
+  }
+  try{
+    return await fetch(url, Object.assign({}, options, { signal: ctrl.signal }));
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
+async function translate(){
+  const keys = getKeys();
+  const text = input.value.trim();
+  learnFromText(text); // the whole sentence you typed — remember every word in it
+
+  if(keys.length === 0 && !getNvidiaKey()){
+    setStatus('error', '⚠️ Please open <b>Settings</b> and paste your Gemini API key(s) first.');
+    $('settingsPanel').open = true;
+    apiKeysEl.focus();
+    return;
+  }
+  if(!text){
+    setStatus('error', '⚠️ Please type some Sinhala text first.');
+    input.focus();
+    return;
+  }
+
+  clearStatus();
+  setStatus('loading', SPINNER + ' Translating...');
+  translateBtn.disabled = true;
+  cleanBtn.disabled = true;
+  stopSpeaking();
+  hidePlaceholder();
+  output.textContent = '';
+
+  const model = modelSelect.value;
+  const prompt = buildPrompt(text);
+  const nvKey = getNvidiaKey();
+
+  // Build the attempt list: all Gemini keys first, then NVIDIA as backup
+  const attempts = keys.map((key, idx) => ({
+    label: 'Gemini key ' + (idx + 1),
+    url: 'https://generativelanguage.googleapis.com/v1beta/models/' +
+         encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key),
+    options: {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({
+        contents:[{ parts:[{ text: prompt }] }],
+        generationConfig:{ temperature:0.2 }
+      })
+    },
+    extract: (data) => data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim()
+  }));
+  if(nvKey){
+    attempts.push({
+      label: 'NVIDIA backup',
+      url: 'https://integrate.api.nvidia.com/v1/chat/completions',
+      options: {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + nvKey },
+        body: JSON.stringify({
+          model: NVIDIA_MODEL,
+          messages:[{ role:'user', content: prompt }],
+          temperature:0.2,
+          max_tokens:4096
+        })
+      },
+      timeout: 90000, // NVIDIA is slower than Gemini — allow more time
+      extract: (data) => data?.choices?.[0]?.message?.content?.trim()
+    });
+  }
+
+  let lastError = '';
+
+  // Try each attempt in order. If one fails, switch to the next one.
+  for(let i = 0; i < attempts.length; i++){
+    const att = attempts[i];
+    try{
+      const res = await fetchWithTimeout(att.url, att.options, att.timeout);
+      const data = await res.json();
+
+      if(!res.ok){
+        lastError = (data && data.error && data.error.message) ? data.error.message : ('Unknown error (HTTP ' + res.status + ')');
+        if(i < attempts.length - 1){
+          setStatus('loading', SPINNER + ' ' + att.label + ' did not work, trying the next...');
+        }
+        continue;
+      }
+
+      const result = att.extract(data);
+      if(result && hasWrongScript(result)){
+        // Stray wrong-script words (e.g. Amharic "ባዶ") — reject this answer, try the next one
+        lastError = 'The model gave a wrong-script answer (strange foreign words appeared).';
+        if(i < attempts.length - 1){
+          setStatus('loading', SPINNER + ' Bad answer from ' + att.label + ', trying the next...');
+        }
+        continue;
+      }
+      if(result){
+        // Render markdown formatting (bold, headings, lists, tables) so no raw symbols show
+        output.innerHTML = renderMarkdown(result);
+        // Gentle fade-in so the result appears smoothly
+        output.classList.remove('fade-in');
+        void output.offsetWidth; // restart the animation
+        output.classList.add('fade-in');
+        // Save this translation to the history (newest first, max 30)
+        saveHistoryItem(text, output.textContent.trim(), direction);
+        const usedBackup = (i > 0);
+        // Auto-copy the translation to the clipboard (clean text, without markdown symbols)
+        let copied = false;
+        try{
+          await navigator.clipboard.writeText(output.textContent);
+          copied = true;
+        }catch(e){
+          copied = false;
+        }
+        let msg = '✓ Translation ready';
+        if(usedBackup) msg += ' (used backup: ' + att.label + ')';
+        msg += copied ? ' — copied to clipboard.' : ' (auto-copy did not work — press 📋 Copy)';
+        setStatus('success', msg);
+        setTimeout(clearStatus, 3000);
+        translateBtn.disabled = false;
+        cleanBtn.disabled = false;
+        return;
+      } else {
+        lastError = 'The model returned an empty response.';
+        if(i < attempts.length - 1){
+          setStatus('loading', SPINNER + ' ' + att.label + ' did not work, trying the next...');
+        }
+        continue;
+      }
+    }catch(err){
+      lastError = err.message;
+      if(i < attempts.length - 1){
+        setStatus('loading', SPINNER + ' ' + att.label + ' did not work, trying the next...');
+      }
+      continue;
+    }
+  }
+
+  // All attempts failed
+  output.textContent = 'Your English translation will appear here.';
+  showPlaceholder();
+  setStatus('error', '❌ All keys failed. Last error: ' + escapeHtml(lastError) + ' Tip: try a stronger model (gemini-3.8-flash) in Settings.');
+  translateBtn.disabled = false;
+  cleanBtn.disabled = false;
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// Renders markdown in the output box nicely: **bold**, *italic*, `code`,
+// # / ## / ### headings, - / 1. lists, > quotes, | tables |, --- rules.
+// HTML is escaped first (safe), and built as one line so the box's
+// whitespace-pre-wrap does not add extra blank lines around block elements.
+function inlineFormat(s){
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold">$1</strong>');
+  s = s.replace(/__([^_]+)__/g, '<strong class="font-bold">$1</strong>');
+  s = s.replace(/`([^`]+)`/g, '<code class="md-code">$1</code>');
+  s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  return s;
+}
+function isTableSep(line){
+  return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line) && line.indexOf('-') !== -1;
+}
+function tableCells(line){
+  let l = line.trim();
+  if(l.startsWith('|')) l = l.slice(1);
+  if(l.endsWith('|')) l = l.slice(0, -1);
+  return l.split('|').map(c => c.trim());
+}
+function renderMarkdown(text){
+  const lines = escapeHtml(text).split('\n');
+  const out = [];
+  let para = [];      // plain text lines waiting to become one paragraph
+  let listType = null; // 'ul' or 'ol' while inside a list
+  function flushPara(){
+    if(para.length){ out.push('<p class="mb-2 leading-8">' + inlineFormat(para.join('<br>')) + '</p>'); para = []; }
+  }
+  function flushList(){
+    if(listType){ out.push('</' + listType + '>'); listType = null; }
+  }
+  for(let i = 0; i < lines.length; i++){
+    const line = lines[i];
+    const t = line.trim();
+
+    // Table block: a row of | cells, followed by a --- separator row
+    if(t.indexOf('|') !== -1 && i + 1 < lines.length && isTableSep(lines[i + 1].trim())){
+      flushPara(); flushList();
+      const head = tableCells(t);
+      let body = '';
+      let j = i + 2;
+      while(j < lines.length && lines[j].trim().indexOf('|') !== -1){
+        const cells = tableCells(lines[j].trim());
+        body += '<tr>' + cells.map(c => '<td class="md-td">' + inlineFormat(c) + '</td>').join('') + '</tr>';
+        j++;
+      }
+      out.push('<table class="my-3 w-full border-collapse text-left text-base"><thead><tr>' +
+        head.map(c => '<th class="md-th">' + inlineFormat(c) + '</th>').join('') +
+        '</tr></thead><tbody>' + body + '</tbody></table>');
+      i = j - 1;
+      continue;
+    }
+
+    if(!t){ flushPara(); flushList(); continue; }
+
+    // Horizontal rule
+    if(/^-{3,}$/.test(t)){ flushPara(); flushList(); out.push('<hr class="md-hr">'); continue; }
+
+    // Headings
+    let m;
+    if((m = t.match(/^###\s+(.+)$/))){ flushPara(); flushList(); out.push('<div class="mb-1 mt-2 text-lg font-bold">' + inlineFormat(m[1]) + '</div>'); continue; }
+    if((m = t.match(/^##\s+(.+)$/))){ flushPara(); flushList(); out.push('<div class="mb-1.5 mt-2 text-xl font-bold">' + inlineFormat(m[1]) + '</div>'); continue; }
+    if((m = t.match(/^#\s+(.+)$/))){ flushPara(); flushList(); out.push('<div class="mb-2 mt-2 text-2xl font-bold">' + inlineFormat(m[1]) + '</div>'); continue; }
+
+    // Blockquote
+    if((m = t.match(/^&gt;\s?(.*)$/))){ flushPara(); flushList(); out.push('<blockquote class="md-quote">' + inlineFormat(m[1]) + '</blockquote>'); continue; }
+
+    // Bullet list
+    if((m = t.match(/^[-*•]\s+(.+)$/))){
+      flushPara();
+      if(listType !== 'ul'){ flushList(); out.push('<ul class="md-list mb-2">'); listType = 'ul'; }
+      out.push('<li class="my-0.5">' + inlineFormat(m[1]) + '</li>');
+      continue;
+    }
+    // Numbered list
+    if((m = t.match(/^\d+[.)]\s+(.+)$/))){
+      flushPara();
+      if(listType !== 'ol'){ flushList(); out.push('<ol class="md-ol mb-2">'); listType = 'ol'; }
+      out.push('<li class="my-0.5">' + inlineFormat(m[1]) + '</li>');
+      continue;
+    }
+
+    // Regular text line — joins the current paragraph (list ends the paragraph)
+    flushList();
+    para.push(t);
+  }
+  flushPara(); flushList();
+  return out.join('');
+}
+
+// Builds the translation prompt (Sinhala → English)
+function buildPrompt(text){
+  return 'You are an expert Sinhala to English translator.\n\n' +
+    'The Sinhala text below may contain mistakes: typos, wrong or missing spelling, missing or extra words, ' +
+    'broken or incomplete sentences, or unclear fragments. This happens when people type fast or make errors.\n\n' +
+    'Do this:\n' +
+    '1. Read the whole Sinhala text and understand what the person really meant to say.\n' +
+    '2. Correct spelling/typos and repair broken or incomplete fragments so the text becomes correct, meaningful Sinhala. Use context and common sense to recover the intended meaning.\n' +
+    '3. Translate the corrected meaning into clear, natural, conversational English.\n\n' +
+    'Rules:\n' +
+    '- Stay faithful to the intended meaning: do not add ideas that are not there, and do not drop important words.\n' +
+    '- Never output a literal translation of a meaningless fragment, and never leave broken/garbled words in the result.\n' +
+    '- Script rule: write ONLY in English (Latin letters). Never mix in any other script or language — no Amharic, Ethiopic, Tamil, Hindi, Bengali, or stray foreign words or symbols.\n' +
+    '- Style: natural, conversational English that is easy to read and speak — the way people actually talk in everyday life. Do NOT use formal, literary, or stiff written-language style.\n' +
+    '- If the original text contains markdown formatting (like **bold** or # headings), keep the same formatting in the translation. Never add formatting symbols that are not in the original.\n' +
+    '- Return ONLY the final English translation. No explanations, notes, or the original/corrected Sinhala.\n\n' +
+    'Sinhala text (may contain mistakes):\n' + text;
+}
+
+translateBtn.addEventListener('click', translate);
+
+// Clean button: empties the text box (the typed text disappears instantly)
+cleanBtn.addEventListener('click', () => {
+  input.value = '';
+  hideHints();
+  clearStatus();
+  setStatus('success', '✓ Box is empty now');
+  setTimeout(clearStatus, 2000);
+  input.focus();
+});
+
+copyBtn.addEventListener('click', async () => {
+  if(output.dataset.placeholder) return;
+  try{
+    await navigator.clipboard.writeText(output.textContent);
+    const old = copyBtn.textContent;
+    copyBtn.textContent = '✓ Copied!';
+    setTimeout(()=>{ copyBtn.textContent = old; }, 1500);
+  }catch(e){
+    setStatus('error','❌ Could not copy to clipboard.');
+  }
+});
+
+// Paste button (Option B): reads the clipboard directly.
+// Chrome shows its permission popup ("Allow clipboard?") — press Allow once per
+// press — then the copied text is pasted into the input box at the cursor.
+function insertAtCursor(text){
+  const start = (input.selectionStart === null || input.selectionStart === undefined) ? input.value.length : input.selectionStart;
+  const end = (input.selectionEnd === null || input.selectionEnd === undefined) ? input.value.length : input.selectionEnd;
+  input.value = input.value.slice(0, start) + text + input.value.slice(end);
+  input.selectionStart = input.selectionEnd = start + text.length;
+  input.focus();
+}
+pasteBtn.addEventListener('click', async () => {
+  let text = '';
+  try{
+    text = await navigator.clipboard.readText();
+  }catch(e){
+    setStatus('error', '❌ The browser blocked clipboard access — please press Ctrl+V inside the box instead.');
+    input.focus();
+    return;
+  }
+  if(!text){
+    setStatus('error', '⚠️ The clipboard is empty — copy some text first.');
+    return;
+  }
+  insertAtCursor(text);
+  learnFromText(text); // pasted text is worth remembering too
+  aiWords = [];
+  refreshHintBar();
+  scheduleHint();
+  setStatus('success', '✓ Pasted from clipboard');
+  setTimeout(clearStatus, 2000);
+});
+
+// ===== Next-word typing hints =====
+// While you type (Sinhala script OR Singlish), the top suggestion appears as
+// faded GHOST TEXT right after your cursor inside the box (like a phone
+// keyboard), plus a small numbered picker in the box's corner. Two sources
+// work together:
+//   - Instant: your personal dictionary suggests words that start with the
+//     letters you are typing now (no API call).
+//   - AI: after a short pause the model suggests the likely next word(s) in
+//     your style, learning from your vocabulary.
+// Keys: Tab or 1 accepts the first suggestion, 2/3/4 pick the others,
+// Esc hides hints. Hints fail silently — they never disturb translation.
+const hintToggle = $('hintToggle');
+const ghostLayer = $('ghostLayer');
+const ghostText = $('ghostText');
+const hintPicker = $('hintPicker');
+const LS_HINTS = 'sinhala_translator_hints_on';
+
+let hintOn = localStorage.getItem(LS_HINTS) !== '0'; // on by default
+let hintSuggestions = [];   // current suggestion words
+let hintTimer = null;       // debounce timer
+let lastHintText = null;    // text of the last request (skip duplicates)
+let hintReqId = 0;          // lets newer requests supersede older answers
+let hintKeyIdx = 0;         // remembers which API key worked last
+let hintCtrl = null;        // AbortController for the in-flight hint request
+const hintCache = new Map(); // text -> words (avoids repeat API calls)
+let aiWords = [];           // latest AI suggestions for the current text
+
+function hideHints(){
+  hintSuggestions = [];
+  aiWords = [];
+  hideGhost();
+  hintPicker.classList.add('hidden');
+  hintPicker.innerHTML = '';
+}
+function showHints(words){
+  hintSuggestions = words;
+  renderGhost();
+  renderPicker();
+}
+
+// Copy the textarea's exact text geometry onto the ghost layer so the faded
+// suggestion lines up pixel-perfectly right after your cursor
+function syncGhostGeometry(){
+  if(!input.offsetWidth) return; // box is hidden — nothing to align to
+  const cs = getComputedStyle(input);
+  const s = ghostLayer.style;
+  s.display = 'block';
+  s.top = input.offsetTop + 'px';
+  s.left = input.offsetLeft + 'px';
+  s.width = input.offsetWidth + 'px';
+  s.height = input.offsetHeight + 'px';
+  s.boxSizing = 'border-box';
+  const props = ['fontFamily','fontSize','fontStyle','fontWeight','lineHeight',
+    'letterSpacing','wordSpacing','textTransform','textIndent','whiteSpace',
+    'overflowWrap','wordBreak','paddingTop','paddingRight','paddingBottom',
+    'paddingLeft','borderTopWidth','borderRightWidth','borderBottomWidth',
+    'borderLeftWidth'];
+  for(const p of props) s[p] = cs[p] || '';
+  ghostLayer.scrollTop = input.scrollTop;
+  ghostLayer.scrollLeft = input.scrollLeft;
+}
+
+// Show suggestion #1 as faded ghost text right after the cursor. Only when
+// the cursor sits at the END of the text — that is where hints apply.
+function renderGhost(){
+  if(!hintOn || !hintSuggestions.length || translateBtn.disabled) return hideGhost();
+  const atEnd = input.selectionStart === input.value.length &&
+                input.selectionEnd === input.value.length;
+  if(!atEnd) return hideGhost();
+  syncGhostGeometry();
+  const first = hintSuggestions[0];
+  const tail = currentPartialWord();
+  // Show only the part not typed yet: "ya" + ghost "nawa" reads as "yanawa"
+  let rest = first;
+  if(tail && first.length > tail.length &&
+     first.toLowerCase().indexOf(tail.toLowerCase()) === 0){
+    rest = first.slice(tail.length);
+  }
+  ghostText.innerHTML = escapeHtml(input.value) +
+    '<span class="ghost-word">' + escapeHtml(rest) + '</span>';
+  ghostLayer.scrollTop = input.scrollTop;
+}
+function hideGhost(){
+  ghostText.innerHTML = '';
+  ghostLayer.style.display = 'none';
+}
+
+// The numbered picker in the box corner: press 1/2/3/4 (or click) to choose
+function renderPicker(){
+  if(!hintOn || !hintSuggestions.length || translateBtn.disabled){
+    hintPicker.classList.add('hidden');
+    hintPicker.innerHTML = '';
+    return;
+  }
+  hintPicker.classList.remove('hidden');
+  hintPicker.innerHTML =
+    '<span class="pick-label">pick:</span>' +
+    hintSuggestions.map((w, i) =>
+      '<button type="button" title="Press ' + (i + 1) + ' or click" data-hint="' + i + '">' +
+      '<b>' + (i + 1) + '</b>' + escapeHtml(w) + '</button>'
+    ).join('');
+}
+
+function setHintOn(on){
+  hintOn = on;
+  try{ localStorage.setItem(LS_HINTS, on ? '1' : '0'); }catch(e){}
+  hintToggle.textContent = on ? '💡 Hints: On' : '💡 Hints: Off';
+  hintToggle.classList.toggle('hint-on', on);
+  if(!on) hideHints();
+}
+hintToggle.addEventListener('click', () => setHintOn(!hintOn));
+setHintOn(hintOn); // sync the button label with the saved setting
+
+hintPicker.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-hint]');
+  if(btn) acceptHint(hintSuggestions[Number(btn.dataset.hint)]);
+});
+
+// Keep the ghost aligned when the cursor moves, the box scrolls or resizes
+input.addEventListener('keyup', renderGhost);
+input.addEventListener('click', renderGhost);
+input.addEventListener('scroll', () => {
+  ghostLayer.scrollTop = input.scrollTop;
+  ghostLayer.scrollLeft = input.scrollLeft;
+});
+if(typeof ResizeObserver !== 'undefined'){
+  new ResizeObserver(() => {
+    if(ghostLayer.style.display !== 'none') syncGhostGeometry();
+  }).observe(input);
+}
+
+// Accept a suggested word. If the word being typed is a prefix of the hint
+// (you typed "ya", hint is "yanawa"), the partial word is REPLACED with the
+// full hint — like a phone keyboard. Otherwise it is added after a space.
+function acceptHint(word){
+  if(!word) return;
+  const cur = input.value;
+  const tail = (cur.match(/(?:[a-zA-Z]+|[\u0D80-\u0DFF]+)$/) || [''])[0];
+  if(tail && tail.length < word.length && word.toLowerCase().indexOf(tail.toLowerCase()) === 0){
+    const start = cur.length - tail.length;
+    input.value = cur.slice(0, start) + word;
+    input.selectionStart = input.selectionEnd = start + word.length;
+    input.focus();
+  } else {
+    const sep = (cur.length && !/\s$/.test(cur)) ? ' ' : '';
+    insertAtCursor(sep + word);
+  }
+  bumpWord(word, 1); // you chose this word — reinforce it in the dictionary
+  lastLearnInput = input.value; // already learned — do not count it again next keystroke
+  aiWords = [];
+  refreshHintBar();
+  scheduleHint(); // the accepted word may lead to a new hint
+}
+
+// Decide whether a hint request is needed for the current text
+function scheduleHint(){
+  clearTimeout(hintTimer);
+  const text = input.value;
+  // Works for Sinhala script AND Singlish — any text of 2+ characters counts
+  if(!hintOn || translateBtn.disabled || text.trim().length < 2){
+    hideHints();
+    return;
+  }
+  const cached = hintCache.get(text);
+  if(cached){
+    lastHintText = text; // known answer — use it at once, no API call
+    aiWords = cached;
+    refreshHintBar();
+    return;
+  }
+  if(text === lastHintText) return; // a request for this exact text is in flight
+  hintTimer = setTimeout(requestHint, 600); // wait until typing pauses
+}
+
+async function requestHint(){
+  const text = input.value;
+  if(!hintOn || text === lastHintText || translateBtn.disabled) return;
+  lastHintText = text;
+
+  const keys = getKeys();
+  if(keys.length === 0) return; // no keys configured — stay silent
+
+  const model = modelSelect.value;
+  const myReq = ++hintReqId; // a newer request supersedes this one
+
+  // Cancel any older hint request that is still in flight
+  if(hintCtrl) hintCtrl.abort();
+  hintCtrl = new AbortController();
+
+  // Try the keys in order; remember the one that worked for next time
+  for(let k = hintKeyIdx; k < keys.length; k++){
+    try{
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+                  encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(keys[k]);
+      const res = await fetchWithTimeout(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: buildHintPrompt(text) }] }],
+          generationConfig: { temperature: 0.3, maxOutputTokens: 60 }
+        }),
+        signal: hintCtrl.signal
+      }, 8000);
+      const data = await res.json();
+      if(!res.ok) continue;
+      const answer = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      hintKeyIdx = k; // this key works — prefer it next time
+      const words = parseHintWords(answer);
+      if(myReq !== hintReqId) return;   // user typed more meanwhile
+      if(input.value !== text) return;  // text changed while waiting
+      hintCache.set(text, words);       // remember the answer (small cache)
+      if(hintCache.size > 50) hintCache.delete(hintCache.keys().next().value);
+      aiWords = words;
+      refreshHintBar();
+      return;
+    }catch(e){
+      if(myReq !== hintReqId) return; // superseded or cancelled — stay silent
+      // network problem or timeout — try the next key
+    }
+  }
+  hintKeyIdx = 0; // every key failed — start over next time, stay silent
+}
+
+// Parse the model's answer into clean Sinhala words (it should return a JSON array)
+function parseHintWords(answer){
+  let cleaned = String(answer).trim();
+  cleaned = cleaned.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim(); // strip code fences
+  let words = null;
+  try{
+    const parsed = JSON.parse(cleaned);
+    if(Array.isArray(parsed)) words = parsed;
+  }catch(e){
+    // Fallback: take the non-empty lines
+    words = cleaned.split('\n').map(s => s.trim()).filter(Boolean);
+  }
+  const trimmed = input.value.trim();
+  const lastWord = trimmed.split(/\s+/).pop() || '';
+  // Style of the word being typed now decides what kind of suggestion fits
+  const styleIsLatin = /[a-zA-Z]/.test(lastWord) && !SINHALA_RE.test(lastWord);
+  const seen = {};
+  const out = [];
+  for(const w of words){
+    if(typeof w !== 'string') continue;
+    const word = w.trim().replace(/^["'\[\],]+|["'\[\],]+$/g, '').trim();
+    if(!word || word.length > 24) continue;
+    const isSinhalaWord = SINHALA_RE.test(word);
+    const isLatinWord = /^[a-zA-Z\-']+$/.test(word); // Singlish words
+    if(styleIsLatin){
+      if(!isLatinWord) continue;            // Singlish flow — keep Singlish words
+    } else if(lastWord){
+      if(!isSinhalaWord) continue;          // Sinhala flow — keep Sinhala words
+    } else if(!isSinhalaWord && !isLatinWord){
+      continue;                             // nothing typed yet — accept either style
+    }
+    if(seen[word]) continue;                   // no duplicates
+    if(lastWord && word.toLowerCase() === lastWord.toLowerCase()) continue; // not the word already typed
+    seen[word] = 1;
+    out.push(word);
+    if(out.length >= 3) break;
+  }
+  return out;
+}
+
+// Prompt for the hint model: suggest the next word(s) for the typed text.
+// Handles both Sinhala script and Singlish (Sinhala typed with English letters).
+function buildHintPrompt(text){
+  // Share the user's most-used words so the model learns their spelling style
+  const frequent = topVocabWords(25).join(' ');
+  const vocabLine = frequent
+    ? "- The user's frequent words (personal vocabulary): " + frequent + '\n' +
+      '  Prefer these exact spellings and this style when relevant.\n'
+    : '';
+  return 'You help a person type a Sinhala sentence quickly.\n\n' +
+    'Text typed so far:\n"' + text + '"\n\n' +
+    'The text may be in Sinhala script, or in Singlish (Sinhala words typed with English letters, e.g. "mama yanawa", "ovie poddi").\n' +
+    'Suggest the most likely NEXT word(s) to continue this text, IN THE SAME STYLE as the input:\n' +
+    '- Singlish input → suggest Singlish words (romanized Sinhala like "yanawa", "hodai", "oya"). NEVER suggest real English words like "go", "good" or "the".\n' +
+    '- Sinhala script input → suggest Sinhala script words (e.g. "යනවා").\n' +
+    '- If the last word looks incomplete (a partial word), suggest likely completions of it instead.\n' +
+    '- Each suggestion must be a single word: no spaces, no punctuation.\n' +
+    '- Follow the grammar and meaning of what was typed; keep it natural and everyday.\n' +
+    vocabLine +
+    '\nReturn ONLY a JSON array of up to 3 words.\n' +
+    'No explanation, no markdown, nothing else.';
+}
+
+// Refresh hints whenever the typed text changes: first learn any word that
+// just became committed (a space/punctuation ended it), clear stale AI
+// suggestions, then update the instant personal-dictionary hints.
+input.addEventListener('input', () => {
+  learnOnBoundary();
+  aiWords = [];
+  refreshHintBar();
+  scheduleHint();
+});
+
+input.addEventListener('keydown', (e) => {
+  if(e.key === 'Tab' && hintSuggestions.length > 0){
+    e.preventDefault();
+    acceptHint(hintSuggestions[0]);
+    return;
+  }
+  // Number keys pick that suggestion while the picker is showing.
+  // (To type a real digit, press Esc first — hints hide and the digit types.)
+  if(/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey &&
+     hintSuggestions.length > 0){
+    const idx = Number(e.key) - 1;
+    if(idx < hintSuggestions.length){
+      e.preventDefault();
+      acceptHint(hintSuggestions[idx]);
+      return;
+    }
+  }
+  if(e.key === 'Escape' && hintSuggestions.length > 0){
+    hideHints();
+    return;
+  }
+  if(e.key === 'Enter' && (e.ctrlKey || e.metaKey)){
+    e.preventDefault();
+    translate();
+  }
+});
+
+// ===== Personal dictionary — the app learns YOUR Singlish words =====
+// Every word you finish typing (a space or punctuation ended it) is counted
+// here, along with words from pasted text, loaded history and accepted
+// hints. The counts power instant prefix hints while typing and teach the
+// AI your spelling style. Saved in this browser only — nothing is uploaded.
+const LS_VOCAB = 'sinhala_translator_vocab';
+const VOCAB_CAP = 1000;
+
+const vocabList = $('vocabList');
+const vocabResetBtn = $('vocabReset');
+const settingsPanel = $('settingsPanel');
+
+let vocab = {};             // word (lowercase) -> how many times you used it
+let vocabSaveTimer = null;  // debounce so typing does not hammer localStorage
+let lastLearnInput = '';    // text at the last input event (boundary detection)
+
+function loadVocab(){
+  let raw = null;
+  try{ raw = localStorage.getItem(LS_VOCAB); }catch(e){}
+  if(raw === null){
+    seedVocabFromHistory(); // first run: start from words already in history
+  }else{
+    try{
+      const parsed = JSON.parse(raw);
+      if(parsed && typeof parsed === 'object' && !Array.isArray(parsed)) vocab = parsed;
+    }catch(e){ vocab = {}; }
+  }
+}
+
+function seedVocabFromHistory(){
+  vocab = {};
+  try{
+    for(const h of loadHistory()) if(h && h.s) learnFromText(h.s);
+  }catch(e){}
+}
+
+// Count one word (2–24 letters, lowercase); duplicates merge by count
+function bumpWord(word, amount){
+  const w = String(word || '').trim().toLowerCase();
+  if(w.length < 2 || w.length > 24) return;
+  vocab[w] = (vocab[w] || 0) + (amount || 1);
+  scheduleVocabSave();
+}
+
+// Learn every word of a full text (committed typing, paste, history, translate)
+function learnFromText(text){
+  const words = String(text || '').match(/[a-zA-Z]+|[\u0D80-\u0DFF]+/g);
+  if(!words) return;
+  for(const w of words) bumpWord(w, 1);
+}
+
+// Learn a word only when it becomes "committed" — a space or punctuation just
+// ended it. Half-typed words are never counted.
+function learnOnBoundary(){
+  const cur = input.value;
+  const prev = lastLearnInput;
+  lastLearnInput = cur;
+  if(cur === prev) return;
+  const sep = /[\s.,!?;:)\]"']$/;
+  if(sep.test(cur) && !sep.test(prev)){
+    // A separator was just typed — learn the word right before it
+    const run = (cur.slice(0, -1).match(/(?:[a-zA-Z]+|[\u0D80-\u0DFF]+)$/) || [''])[0];
+    if(run) bumpWord(run, 1);
+  }
+}
+
+function scheduleVocabSave(){
+  clearTimeout(vocabSaveTimer);
+  vocabSaveTimer = setTimeout(saveVocab, 800);
+}
+
+function saveVocab(){
+  try{
+    const words = Object.keys(vocab);
+    if(words.length > VOCAB_CAP){
+      // keep the most-used words only
+      words.sort((a, b) => vocab[b] - vocab[a]);
+      const kept = {};
+      for(const w of words.slice(0, VOCAB_CAP)) kept[w] = vocab[w];
+      vocab = kept;
+    }
+    localStorage.setItem(LS_VOCAB, JSON.stringify(vocab));
+  }catch(e){}
+  renderVocabList();
+}
+
+// Your most-used words, highest count first
+function topVocabWords(n){
+  return Object.keys(vocab).sort((a, b) => vocab[b] - vocab[a]).slice(0, n);
+}
+
+// The word being typed right now (the letter run at the end of the text)
+function currentPartialWord(){
+  return (input.value.match(/(?:[a-zA-Z]+|[\u0D80-\u0DFF]+)$/) || [''])[0];
+}
+
+// Instant hints from your own dictionary: frequent words that start with the
+// letters you are typing now. No API call — they appear as you type.
+function localWordHints(prefix){
+  if(!prefix || prefix.length < 2) return [];
+  const p = prefix.toLowerCase();
+  const out = [];
+  for(const w of topVocabWords(200)){
+    if(w === p || w.length <= p.length || w.indexOf(p) !== 0) continue;
+    out.push(w);
+    if(out.length >= 3) break;
+  }
+  return out;
+}
+
+// Rebuild the hint chips from both sources: your own words first (instant),
+// then AI suggestions. Duplicates removed, maximum 4 chips.
+function refreshHintBar(){
+  const prefix = currentPartialWord();
+  const seen = {};
+  const merged = [];
+  for(const w of localWordHints(prefix).concat(aiWords)){
+    const key = w.toLowerCase();
+    if(seen[key]) continue;
+    seen[key] = 1;
+    merged.push(w);
+    if(merged.length >= 4) break;
+  }
+  if(merged.length){ showHints(merged); } else { hideHints(); }
+}
+
+// Show what the dictionary learned (top 30) in the Settings panel
+function renderVocabList(){
+  const top = topVocabWords(30);
+  if(top.length === 0){
+    vocabList.innerHTML = '<span class="text-faint">Nothing learned yet — start typing and your words will appear here.</span>';
+    return;
+  }
+  vocabList.innerHTML = top.map((w) => {
+    const cls = SINHALA_RE.test(w) ? 'font-sinhala' : 'font-sans';
+    return '<span class="chip-accent ' + cls + ' rounded-full px-2.5 py-0.5 text-[13px]">' +
+      escapeHtml(w) + ' <span class="text-faint font-sans">×' + vocab[w] + '</span></span>';
+  }).join('');
+}
+
+vocabResetBtn.addEventListener('click', () => {
+  if(!confirm('Forget all learned words? Hints will start fresh from now.')) return;
+  vocab = {};
+  try{ localStorage.removeItem(LS_VOCAB); }catch(e){}
+  renderVocabList();
+  refreshHintBar();
+});
+
+// Keep the panel fresh whenever it is opened
+settingsPanel.addEventListener('toggle', renderVocabList);
+
+// ===== Read-aloud button (browser built-in speech, no internet needed) =====
+function stopSpeaking(){
+  if('speechSynthesis' in window && speechSynthesis.speaking){
+    speechSynthesis.cancel();
+  }
+  speakBtn.textContent = '🔊 Speak';
+}
+speakBtn.addEventListener('click', () => {
+  if(!('speechSynthesis' in window)){
+    setStatus('error', '❌ Your browser does not support read-aloud.');
+    return;
+  }
+  if(speechSynthesis.speaking){ stopSpeaking(); return; }
+  if(output.dataset.placeholder){ return; }
+  const u = new SpeechSynthesisUtterance(output.textContent);
+  u.lang = 'en-US';
+  const voice = speechSynthesis.getVoices().find(v => v.lang.replace('_', '-') === u.lang);
+  if(voice) u.voice = voice;
+  u.onend = () => { speakBtn.textContent = '🔊 Speak'; };
+  u.onerror = () => { speakBtn.textContent = '🔊 Speak'; };
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+  speakBtn.textContent = '⏹ Stop';
+});
+
+// ===== History: recent translations saved in this browser (max 30) =====
+function loadHistory(){
+  try{ return JSON.parse(localStorage.getItem(LS_HISTORY)) || []; }
+  catch(e){ return []; }
+}
+function saveHistoryItem(src, out, dir){
+  let list = loadHistory();
+  list.unshift({ s: src, o: out, d: dir, t: Date.now() });
+  if(list.length > 30) list = list.slice(0, 30);
+  try{ localStorage.setItem(LS_HISTORY, JSON.stringify(list)); }catch(e){}
+  renderHistory();
+}
+function timeAgo(t){
+  const sec = Math.floor((Date.now() - t) / 1000);
+  if(sec < 60) return 'just now';
+  const min = Math.floor(sec / 60);
+  if(min < 60) return min + ' min ago';
+  const hr = Math.floor(min / 60);
+  if(hr < 24) return hr + ' hr ago';
+  const day = Math.floor(hr / 24);
+  return day + (day > 1 ? ' days' : ' day') + ' ago';
+}
+function renderHistory(){
+  const list = loadHistory();
+  historyCount.textContent = list.length ? '(' + list.length + ')' : '';
+  if(!list.length){
+    historyList.innerHTML = '<p class="px-6 py-5 text-sm text-faint">No translations yet — your recent ones will appear here automatically.</p>';
+    return;
+  }
+  historyList.innerHTML = list.map((h, idx) => {
+    const badge = (h.d === 'si2en') ? 'සිංහල → English' : 'English → සිංහල';
+    return '<div class="hist-row group flex cursor-pointer items-start gap-4 px-6 py-4" data-idx="' + idx + '">' +
+      '<div class="min-w-0 flex-1">' +
+        '<div class="mb-1 flex items-center gap-2 text-xs text-faint">' +
+          '<span class="chip-accent rounded-full px-2 py-0.5 font-medium">' + badge + '</span>' +
+          '<span>' + timeAgo(h.t) + '</span>' +
+        '</div>' +
+        '<div class="truncate text-sm text-muted">' + escapeHtml(h.s) + '</div>' +
+        '<div class="mt-0.5 truncate text-[15px] font-medium text-ink">' + escapeHtml(h.o) + '</div>' +
+      '</div>' +
+      '<button type="button" title="Delete this item" data-del="' + idx + '" class="btn-del shrink-0">✕</button>' +
+    '</div>';
+  }).join('');
+}
+historyList.addEventListener('click', (e) => {
+  const del = e.target.closest('[data-del]');
+  if(del){
+    const list = loadHistory();
+    list.splice(Number(del.dataset.del), 1);
+    try{ localStorage.setItem(LS_HISTORY, JSON.stringify(list)); }catch(err){}
+    renderHistory();
+    return;
+  }
+  const row = e.target.closest('[data-idx]');
+  if(row){
+    const h = loadHistory()[Number(row.dataset.idx)];
+    if(h){
+      stopSpeaking();
+      input.value = h.s;
+      learnFromText(h.s); // loading a saved translation refreshes the dictionary
+      aiWords = [];
+      refreshHintBar();
+      scheduleHint();
+      output.textContent = h.o;
+      hidePlaceholder();
+      setStatus('success', '✓ Loaded from history');
+      setTimeout(clearStatus, 2000);
+    }
+  }
+});
+
+// Safety net: if any hidden JavaScript error happens, show it in the status box
+// instead of dying silently (helps diagnose "button does nothing" problems).
+window.addEventListener('error', (e) => {
+  try{
+    setStatus('error', '❌ App error: ' + escapeHtml(e.message) + ' — please tell Himash this message.');
+  }catch(_){}
+});
+
+renderHistory();
+loadSaved();
+loadVocab();       // load the personal dictionary (seeded from history on first run)
+renderVocabList(); // show it in the Settings panel right away
+</script>
+</body>
+</html>
