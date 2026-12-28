@@ -29,9 +29,10 @@ static class TranslatorHotkey
     const uint MOD_CONTROL = 0x0002;
     const uint VK_T = 0x54;
     const string WINDOW_TITLE = "Sinhala \u2192 English Translator"; // the → character
-    const string APP_DIR = @"E:\Apps\translator";
-    const string PORT_FILE = @"E:\Apps\translator\translator-port.txt";
-    const string SERVER_JS = @"E:\Apps\translator\translator-server.js";
+    // Paths follow the exe's own folder, so the helper works from any location.
+    static readonly string APP_DIR = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+    static readonly string PORT_FILE = Path.Combine(APP_DIR, "translator-port.txt");
+    static readonly string SERVER_JS = Path.Combine(APP_DIR, "translator-server.js");
     const string POPUP_URL_PATH = "/popup";
     const int WIN_W = 460;
     const int WIN_H = 640;
