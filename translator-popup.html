@@ -51,6 +51,18 @@
   }
   #input::placeholder{ color:var(--faint); }
 
+  /* ----- hint chips (AI next-word suggestions) ----- */
+  #hintBar{
+    display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;
+  }
+  .hintChip{
+    background:var(--accent-soft); color:var(--accent-deep);
+    border:1px solid #BFDBFE; border-radius:999px;
+    padding:3px 10px; font-size:13px; font-family:inherit;
+    cursor:pointer; transition:background .15s, border-color .15s;
+  }
+  .hintChip:hover{ background:#DBEAFE; border-color:#93C5FD; }
+
   /* ----- output label + box ----- */
   .outLabel{
     margin:12px 0 6px; font-size:12px; font-weight:700;
@@ -120,6 +132,7 @@
   </div>
 
   <textarea id="input" placeholder="Type Sinhala here…" spellcheck="false" autofocus></textarea>
+  <div id="hintBar" class="hidden"></div>
 
   <div class="outWrap">
     <div class="outLabel">English</div>
@@ -184,9 +197,15 @@
   }
 
   // ----- fetch with timeout -----
+  // An external signal (options.signal) also aborts the request — the hint
+  // engine uses this to cancel an older in-flight request.
   async function fetchWithTimeout(url, options, ms){
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), ms || 45000);
+    if(options.signal){
+      if(options.signal.aborted) ctrl.abort();
+      else options.signal.addEventListener('abort', () => ctrl.abort(), { once:true });
+    }
     try{
       return await fetch(url, Object.assign({}, options, { signal: ctrl.signal }));
     }finally{
@@ -340,6 +359,7 @@
     output.classList.remove('fade');
     setStatus('');
     closeHistPanel();
+    hideHints();
     input.focus();
   });
 
@@ -428,6 +448,177 @@
         input.focus();
       }
     }
+  });
+
+  // ----- typing hints: AI suggests the next word(s) while you type -----
+  const hintBar = document.getElementById('hintBar');
+  let hintTimer = null;
+  let lastHintText = null;
+  let hintReqId = 0;
+  let hintKeyIdx = 0;
+  let hintCtrl = null;
+  const hintCache = new Map();
+
+  function hideHints(){
+    clearTimeout(hintTimer);
+    hintTimer = null;
+    hintBar.innerHTML = '';
+    hintBar.classList.add('hidden');
+  }
+
+  function renderHints(words){
+    hintBar.innerHTML = words.map(w =>
+      '<button type="button" class="hintChip" data-word="' + escapeHtml(w) + '">' + escapeHtml(w) + '</button>'
+    ).join('');
+    hintBar.classList.remove('hidden');
+  }
+
+  function insertAtCursor(word){
+    const start = input.selectionStart ?? input.value.length;
+    const end   = input.selectionEnd ?? input.value.length;
+    input.value = input.value.slice(0, start) + word + input.value.slice(end);
+    const caret = start + word.length;
+    input.setSelectionRange(caret, caret);
+    input.focus();
+  }
+
+  hintBar.addEventListener('click', (e) => {
+    const chip = e.target.closest('.hintChip');
+    if(!chip) return;
+    insertAtCursor(chip.dataset.word);
+    scheduleHint();
+  });
+
+  function scheduleHint(){
+    clearTimeout(hintTimer);
+    const text = input.value;
+    // Works for Sinhala script AND Singlish — any text of 2+ characters counts
+    if(text.trim().length < 2){
+      hideHints();
+      return;
+    }
+    const cached = hintCache.get(text);
+    if(cached){
+      lastHintText = text; // known answer — use it at once, no API call
+      renderHints(cached);
+      return;
+    }
+    if(text === lastHintText) return; // a request for this exact text is in flight
+    hintTimer = setTimeout(requestHint, 600); // wait until typing pauses
+  }
+
+  async function requestHint(){
+    const text = input.value;
+    if(text === lastHintText) return;
+    lastHintText = text;
+
+    const keys = getKeys();
+    if(keys.length === 0) return; // no keys configured — stay silent
+
+    const myReq = ++hintReqId; // a newer request supersedes this one
+
+    // Cancel any older hint request that is still in flight
+    if(hintCtrl) hintCtrl.abort();
+    hintCtrl = new AbortController();
+
+    // Try the keys in order; remember the one that worked for next time
+    for(let k = hintKeyIdx; k < keys.length; k++){
+      try{
+        const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+                    encodeURIComponent(MODEL) + ':generateContent?key=' + encodeURIComponent(keys[k]);
+        const res = await fetchWithTimeout(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: buildHintPrompt(text) }] }],
+            generationConfig: { temperature: 0.3, maxOutputTokens: 60 }
+          }),
+          signal: hintCtrl.signal
+        }, 8000);
+        const data = await res.json();
+        if(!res.ok) continue;
+        const answer = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        hintKeyIdx = k; // this key works — prefer it next time
+        const words = parseHintWords(answer, input.value);
+        if(myReq !== hintReqId) return;   // user typed more meanwhile
+        if(input.value !== text) return;  // text changed while waiting
+        hintCache.set(text, words);       // remember the answer (small cache)
+        if(hintCache.size > 50) hintCache.delete(hintCache.keys().next().value);
+        renderHints(words);
+        return;
+      }catch(e){
+        if(myReq !== hintReqId) return; // superseded or cancelled — stay silent
+        // network problem or timeout — try the next key
+      }
+    }
+    hintKeyIdx = 0; // every key failed — start over next time, stay silent
+  }
+
+  // Prompt for the hint model: suggest the next word(s) for the typed text.
+  // Handles both Sinhala script and Singlish (Sinhala typed with English letters).
+  // (The popup has no personal-learning system, so no vocabulary/phrase lines.)
+  function buildHintPrompt(text){
+    return 'You help a person type a Sinhala sentence quickly.\n\n' +
+      'Text typed so far:\n"' + text + '"\n\n' +
+      'Use the last few words as context — they show where the sentence is heading.\n' +
+      'The text may be in Sinhala script, or in Singlish (Sinhala words typed with English letters, e.g. "mama yanawa", "ovie poddi").\n' +
+      'Suggest the most likely NEXT word(s) to continue this text, IN THE SAME STYLE as the input:\n' +
+      '- Singlish input → suggest Singlish words (romanized Sinhala like "yanawa", "hodai", "oya"). NEVER suggest real English words like "go", "good" or "the".\n' +
+      '- Sinhala script input → suggest Sinhala script words (e.g. "යනවා").\n' +
+      '- If the last word looks incomplete (a partial word), suggest likely completions of it instead.\n' +
+      '- Each suggestion must be a single word: no spaces, no punctuation.\n' +
+      '- Follow the grammar and meaning of what was typed; keep it natural and everyday.\n' +
+      '\nReturn ONLY a JSON array of up to 3 words.\n' +
+      'No explanation, no markdown, nothing else.';
+  }
+
+  // Parse the model's answer into clean words (it should return a JSON array).
+  function parseHintWords(answer, typedText){
+    let cleaned = String(answer).trim();
+    cleaned = cleaned.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim(); // strip code fences
+    let words = null;
+    try{
+      const parsed = JSON.parse(cleaned);
+      if(Array.isArray(parsed)) words = parsed;
+    }catch(e){
+      // Fallback: take the non-empty lines
+      words = cleaned.split('\n').map(s => s.trim()).filter(Boolean);
+    }
+    const trimmed = String(typedText ?? input.value).trim();
+    const lastWord = trimmed.split(/\s+/).pop() || '';
+    // Style of the word being typed now decides what kind of suggestion fits
+    const styleIsLatin = /[a-zA-Z]/.test(lastWord) && !SINHALA_RE.test(lastWord);
+    const seen = {};
+    const out = [];
+    for(const w of words){
+      if(typeof w !== 'string') continue;
+      const word = w.trim().replace(/^["'\[\],]+|["'\[\],]+$/g, '').trim();
+      if(!word || word.length > 24) continue;
+      if(/\s/.test(word)) continue; // suggestions must be single words
+      const isSinhalaWord = SINHALA_RE.test(word);
+      const isLatinWord = /^[a-zA-Z\-']+$/.test(word); // Singlish words
+      if(styleIsLatin){
+        if(!isLatinWord) continue;            // Singlish flow — keep Singlish words
+      } else if(lastWord){
+        if(!isSinhalaWord) continue;          // Sinhala flow — keep Sinhala words
+      } else if(!isSinhalaWord && !isLatinWord){
+        continue;                             // nothing typed yet — accept either style
+      }
+      if(seen[word]) continue;                   // no duplicates
+      if(lastWord && word.toLowerCase() === lastWord.toLowerCase()) continue; // not the word already typed
+      seen[word] = 1;
+      out.push(word);
+      if(out.length >= 3) break;
+    }
+    return out;
+  }
+
+  // Refresh hints whenever the typed text changes: clear stale chips right
+  // away, then schedule a new request once typing pauses.
+  input.addEventListener('input', () => {
+    hintBar.innerHTML = '';
+    hintBar.classList.add('hidden');
+    scheduleHint();
   });
 
   // ----- Esc hides the popup -----
