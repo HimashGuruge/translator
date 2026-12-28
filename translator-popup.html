@@ -55,16 +55,7 @@
   .outLabel{
     margin:12px 0 6px; font-size:12px; font-weight:700;
     color:var(--muted); text-transform:uppercase; letter-spacing:.6px;
-    display:flex; align-items:center; justify-content:space-between;
   }
-  #speakBtn{
-    background:var(--card); color:var(--muted);
-    border:1px solid var(--line-strong); border-radius:8px;
-    padding:3px 10px; font-size:12px; font-weight:600; font-family:inherit;
-    cursor:pointer; transition:color .15s, border-color .15s, background .15s;
-    white-space:nowrap;
-  }
-  #speakBtn:hover{ color:var(--accent-deep); border-color:#93C5FD; background:var(--accent-soft); }
   #output{
     flex:1; min-height:0; overflow-y:auto;
     background:var(--sunk); border:1px solid var(--line); border-radius:12px;
@@ -104,7 +95,7 @@
 
   <textarea id="input" placeholder="Type Sinhala here…" spellcheck="false" autofocus></textarea>
 
-  <div class="outLabel"><span>English</span><button id="speakBtn" type="button" title="Read the translation aloud">🔊 Speak</button></div>
+  <div class="outLabel">English</div>
   <div id="output" class="placeholder">Your translation appears here…</div>
 
   <div class="foot">
@@ -303,7 +294,6 @@
 
   // ----- clear button: wipe everything and start fresh -----
   clearBtn.addEventListener('click', () => {
-    stopSpeaking();
     runId++;               // cancel any translation that is still running
     translating = false;
     input.value = '';
@@ -314,37 +304,10 @@
     input.focus();
   });
 
-  // ----- speak: read the translation aloud (browser built-in, no internet) -----
-  const speakBtn = document.getElementById('speakBtn');
-  function stopSpeaking(){
-    if('speechSynthesis' in window && speechSynthesis.speaking){
-      speechSynthesis.cancel();
-    }
-    speakBtn.textContent = '🔊 Speak';
-  }
-  speakBtn.addEventListener('click', () => {
-    if(!('speechSynthesis' in window)){
-      setStatus('Read-aloud is not supported in this browser.', 'err');
-      return;
-    }
-    if(speechSynthesis.speaking){ stopSpeaking(); return; }
-    if(output.classList.contains('placeholder') || !output.textContent.trim()) return;
-    const u = new SpeechSynthesisUtterance(output.textContent);
-    u.lang = 'en-US';
-    const voice = speechSynthesis.getVoices().find(v => v.lang.replace('_','-') === u.lang);
-    if(voice) u.voice = voice;
-    u.onend  = () => { speakBtn.textContent = '🔊 Speak'; };
-    u.onerror = () => { speakBtn.textContent = '🔊 Speak'; };
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
-    speakBtn.textContent = '⏹ Stop';
-  });
-
   // ----- Esc hides the popup -----
   document.addEventListener('keydown', (e) => {
     if(e.key === 'Escape'){
       e.preventDefault();
-      stopSpeaking();
       window.close();
     }
   });
