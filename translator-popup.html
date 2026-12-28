@@ -76,14 +76,14 @@
            overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #status.err{ color:#B91C1C; }
   #status.ok{ color:#047857; }
-  #copyBtn{
+  #copyBtn, #clearBtn{
     background:var(--card); color:var(--muted);
     border:1px solid var(--line-strong); border-radius:10px;
     padding:6px 14px; font-size:13px; font-weight:600; font-family:inherit;
     cursor:pointer; transition:color .15s, border-color .15s, background .15s;
     white-space:nowrap;
   }
-  #copyBtn:hover{ color:var(--accent-deep); border-color:#93C5FD; background:var(--accent-soft); }
+  #copyBtn:hover, #clearBtn:hover{ color:var(--accent-deep); border-color:#93C5FD; background:var(--accent-soft); }
 </style>
 </head>
 <body>
@@ -100,6 +100,7 @@
 
   <div class="foot">
     <span id="status"></span>
+    <button id="clearBtn" type="button">Clear</button>
     <button id="copyBtn" type="button">Copy</button>
   </div>
 
@@ -116,6 +117,7 @@
   const output   = document.getElementById('output');
   const statusEl = document.getElementById('status');
   const copyBtn  = document.getElementById('copyBtn');
+  const clearBtn = document.getElementById('clearBtn');
   const apiKeysEl = document.getElementById('apiKeys');
   const nvidiaKeyEl = document.getElementById('nvidiaKey');
 
@@ -177,6 +179,9 @@
 
   // ----- translate -----
   let translating = false;
+  // Bumped whenever the page is cleared, so a translation that is still
+  // running when the user clicks Clear cannot write its result back.
+  let runId = 0;
   async function translate(){
     const text = input.value.trim();
     if(!text) return;
@@ -187,6 +192,7 @@
     }
     if(translating) return;
     translating = true;
+    const myRun = ++runId;
     setStatus('Translating…');
 
     const prompt = buildPrompt(text);
@@ -242,6 +248,7 @@
           continue;
         }
         if(result){
+          if(myRun !== runId) return;   // cleared while we were working
           output.textContent = result;
           output.classList.remove('placeholder', 'fade');
           void output.offsetWidth;
@@ -260,6 +267,7 @@
         if(i < attempts.length - 1) setStatus(att.label + ' did not work, trying the next…');
       }
     }
+    if(myRun !== runId) return;   // cleared while we were working
     setStatus('All keys failed: ' + lastError, 'err');
     translating = false;
   }
@@ -282,6 +290,18 @@
     }catch(e){
       setStatus('Copy failed', 'err');
     }
+  });
+
+  // ----- clear button: wipe everything and start fresh -----
+  clearBtn.addEventListener('click', () => {
+    runId++;               // cancel any translation that is still running
+    translating = false;
+    input.value = '';
+    output.textContent = 'Your translation appears here…';
+    output.classList.add('placeholder');
+    output.classList.remove('fade');
+    setStatus('');
+    input.focus();
   });
 
   // ----- Esc hides the popup -----
