@@ -343,11 +343,17 @@
   function hideHints(){
     clearTimeout(hintTimer);
     hintTimer = null;
+    lastHintText = null; // allow a retry if the same text is typed again
     hintBar.innerHTML = '';
     hintBar.classList.add('hidden');
   }
 
   function renderHints(words){
+    if(!words.length){
+      hintBar.innerHTML = '';
+      hintBar.classList.add('hidden');
+      return;
+    }
     hintBar.innerHTML = words.map(w =>
       '<button type="button" class="hintChip" data-word="' + escapeHtml(w) + '">' + escapeHtml(w) + '</button>'
     ).join('');
@@ -366,6 +372,8 @@
   hintBar.addEventListener('click', (e) => {
     const chip = e.target.closest('.hintChip');
     if(!chip) return;
+    hintBar.innerHTML = '';            // drop stale chips for the old text
+    hintBar.classList.add('hidden');
     insertAtCursor(chip.dataset.word);
     scheduleHint();
   });
@@ -432,7 +440,8 @@
         // network problem or timeout — try the next key
       }
     }
-    hintKeyIdx = 0; // every key failed — start over next time, stay silent
+    hintKeyIdx = 0;      // every key failed — start over next time, stay silent
+    lastHintText = null; // allow a retry if the same text is typed again
   }
 
   // Prompt for the hint model: suggest the next word(s) for the typed text.
