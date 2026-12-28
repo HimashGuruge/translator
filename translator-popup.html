@@ -291,6 +291,40 @@
       window.close();
     }
   });
+
+  // ----- auto-update: never run stale code -----
+  // The server always serves the newest popup file, but a window that was
+  // opened earlier keeps running the code it loaded. When this popup is shown
+  // again, re-fetch the page and compare the script; if the code changed,
+  // reload so we never run an old version. The server only injects the API
+  // keys into the hidden boxes — it never touches this script — so comparing
+  // the script text is a reliable change detector.
+  (function(){
+    function inlineScriptText(){
+      var list = document.querySelectorAll('script:not([src])');
+      return list.length ? list[list.length - 1].textContent : '';
+    }
+    var openedWith = inlineScriptText();
+    var checking = false;
+    function checkForUpdate(){
+      if(checking) return;
+      checking = true;
+      fetch(window.location.pathname, { cache:'no-store' })
+        .then(function(r){ return r.text(); })
+        .then(function(html){
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          var list = doc.querySelectorAll('script:not([src])');
+          var now = list.length ? list[list.length - 1].textContent : '';
+          if(now !== openedWith) location.reload();
+        })
+        .catch(function(){})
+        .finally(function(){ checking = false; });
+    }
+    document.addEventListener('visibilitychange', function(){
+      if(document.visibilityState === 'visible') checkForUpdate();
+    });
+    window.addEventListener('focus', checkForUpdate);
+  })();
 </script>
 </body>
 </html>
