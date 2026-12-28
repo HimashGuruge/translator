@@ -3,3 +3,6 @@
 
 # Node
 node_modules/
+
+# Compiled hotkey helper (built from translator-hotkey.cs with csc.exe)
+translator-hotkey.exe

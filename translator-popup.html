@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sinhala → English Translator</title>
+<style>
+  :root{
+    --paper:#F5F7FA;      /* page background — light cool gray */
+    --card:#FFFFFF;       /* white card */
+    --sunk:#F8FAFC;       /* soft gray inside text boxes */
+    --ink:#0F172A;        /* near-black text */
+    --muted:#475569;      /* gray text */
+    --faint:#94A3B8;      /* fainter text / placeholders */
+    --line:#E2E8F0;       /* soft hairline */
+    --line-strong:#CBD5E1;/* stronger hairline */
+    --accent:#2563EB;     /* calm blue — the one accent color */
+    --accent-deep:#1D4ED8;
+    --accent-soft:#EFF6FF;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; }
+  body{
+    background:var(--paper); color:var(--ink);
+    font-family:"Iskoola Pota","Noto Sans Sinhala",system-ui,"Segoe UI",sans-serif;
+    display:flex; flex-direction:column;
+    padding:14px 16px 12px;
+    overflow:hidden;
+  }
+
+  /* ----- header ----- */
+  .head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding-bottom:10px;
+  }
+  .head h1{ font-size:15px; font-weight:700; letter-spacing:.2px; }
+  .head .hint{ font-size:11px; color:var(--faint); }
+
+  /* ----- input box ----- */
+  #input{
+    width:100%; height:110px; resize:none;
+    background:var(--card); color:var(--ink);
+    border:1px solid var(--line-strong); border-radius:12px;
+    padding:12px 14px;
+    font-family:inherit; font-size:17px; line-height:1.6;
+    transition:border-color .15s ease, box-shadow .15s ease;
+  }
+  #input:focus{
+    outline:none; border-color:var(--accent);
+    box-shadow:0 0 0 4px rgba(37,99,235,.12);
+  }
+  #input::placeholder{ color:var(--faint); }
+
+  /* ----- output label + box ----- */
+  .outLabel{
+    margin:12px 0 6px; font-size:12px; font-weight:700;
+    color:var(--muted); text-transform:uppercase; letter-spacing:.6px;
+  }
+  #output{
+    flex:1; min-height:0; overflow-y:auto;
+    background:var(--sunk); border:1px solid var(--line); border-radius:12px;
+    padding:12px 14px;
+    font-size:17px; line-height:1.7;
+    white-space:pre-wrap; word-break:break-word;
+  }
+  #output.placeholder{ color:var(--faint); }
+  #output.fade{ animation:fadeIn .25s ease; }
+  @keyframes fadeIn{ from{ opacity:0; transform:translateY(3px);} to{ opacity:1; transform:none;} }
+
+  /* ----- footer: status + copy ----- */
+  .foot{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding-top:10px;
+  }
+  #status{ font-size:12.5px; color:var(--muted); flex:1; min-width:0;
+           overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #status.err{ color:#B91C1C; }
+  #status.ok{ color:#047857; }
+  #copyBtn{
+    background:var(--card); color:var(--muted);
+    border:1px solid var(--line-strong); border-radius:10px;
+    padding:6px 14px; font-size:13px; font-weight:600; font-family:inherit;
+    cursor:pointer; transition:color .15s, border-color .15s, background .15s;
+    white-space:nowrap;
+  }
+  #copyBtn:hover{ color:var(--accent-deep); border-color:#93C5FD; background:var(--accent-soft); }
+</style>
+</head>
+<body>
+
+  <div class="head">
+    <h1>Sinhala → English</h1>
+    <span class="hint">Ctrl+Alt+T or Esc to hide</span>
+  </div>
+
+  <textarea id="input" placeholder="Type Sinhala here…" spellcheck="false" autofocus></textarea>
+
+  <div class="outLabel">English</div>
+  <div id="output" class="placeholder">Your translation appears here…</div>
+
+  <div class="foot">
+    <span id="status"></span>
+    <button id="copyBtn" type="button">Copy</button>
+  </div>
+
+  <!-- Hidden key boxes: the server fills these from .env at serve time.
+       Keep the id-first tag order. The server's injection regex locates
+       these boxes by id — do NOT spell out the full tag names in this
+       comment, or the regex would match the comment instead of the box
+       and leak the keys into the page as visible text. -->
+  <textarea id="apiKeys" style="display:none"></textarea>
+  <input id="nvidiaKey" type="text" style="display:none" value="">
+
+<script>
+  const input    = document.getElementById('input');
+  const output   = document.getElementById('output');
+  const statusEl = document.getElementById('status');
+  const copyBtn  = document.getElementById('copyBtn');
+  const apiKeysEl = document.getElementById('apiKeys');
+  const nvidiaKeyEl = document.getElementById('nvidiaKey');
+
+  // Fast model fixed for the popup (no settings panel here)
+  const MODEL = 'gemini-3.5-flash-lite';
+  const NVIDIA_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
+
+  // ----- keys -----
+  function getKeys(){
+    return apiKeysEl.value.split('\n').map(s => s.trim()).filter(s => s.length > 0);
+  }
+  function getNvidiaKey(){ return nvidiaKeyEl.value.trim(); }
+
+  // ----- status line -----
+  let statusTimer = null;
+  function setStatus(text, cls){
+    clearTimeout(statusTimer);
+    statusEl.textContent = text;
+    statusEl.className = cls || '';
+    if(cls === 'ok'){ statusTimer = setTimeout(() => { statusEl.textContent=''; statusEl.className=''; }, 3000); }
+  }
+
+  // ----- wrong-script guard (same rules as the main app) -----
+  const BAD_SCRIPTS_RE = /[\u0370-\u03FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0900-\u097F\u0980-\u09FF\u0A00-\u0A7F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0D00-\u0D4F\u0E00-\u0E7F\u1000-\u109F\u1200-\u137F\u1780-\u17FF]/;
+  const SINHALA_RE = /[\u0D80-\u0DFF]/;
+  function hasWrongScript(text){
+    return BAD_SCRIPTS_RE.test(text) || SINHALA_RE.test(text);
+  }
+
+  // ----- fetch with timeout -----
+  async function fetchWithTimeout(url, options, ms){
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms || 45000);
+    try{
+      return await fetch(url, Object.assign({}, options, { signal: ctrl.signal }));
+    }finally{
+      clearTimeout(timer);
+    }
+  }
+
+  // ----- prompt (same as the main app) -----
+  function buildPrompt(text){
+    return 'You are an expert Sinhala to English translator.\n\n' +
+      'The Sinhala text below may contain mistakes: typos, wrong or missing spelling, missing or extra words, ' +
+      'broken or incomplete sentences, or unclear fragments. This happens when people type fast or make errors.\n\n' +
+      'Do this:\n' +
+      '1. Read the whole Sinhala text and understand what the person really meant to say.\n' +
+      '2. Correct spelling/typos and repair broken or incomplete fragments so the text becomes correct, meaningful Sinhala. Use context and common sense to recover the intended meaning.\n' +
+      '3. Translate the corrected meaning into clear, natural, conversational English.\n\n' +
+      'Rules:\n' +
+      '- Stay faithful to the intended meaning: do not add ideas that are not there, and do not drop important words.\n' +
+      '- Never output a literal translation of a meaningless fragment, and never leave broken/garbled words in the result.\n' +
+      '- Script rule: write ONLY in English (Latin letters). Never mix in any other script or language — no Amharic, Ethiopic, Tamil, Hindi, Bengali, or stray foreign words or symbols.\n' +
+      '- Style: natural, conversational English that is easy to read and speak — the way people actually talk in everyday life. Do NOT use formal, literary, or stiff written-language style.\n' +
+      '- If the original text contains markdown formatting (like **bold** or # headings), keep the same formatting in the translation. Never add formatting symbols that are not in the original.\n' +
+      '- Return ONLY the final English translation. No explanations, notes, or the original/corrected Sinhala.\n\n' +
+      'Sinhala text (may contain mistakes):\n' + text;
+  }
+
+  // ----- translate -----
+  let translating = false;
+  async function translate(){
+    const text = input.value.trim();
+    if(!text) return;
+    const keys = getKeys();
+    if(keys.length === 0 && !getNvidiaKey()){
+      setStatus('No API key found — add keys to .env next to translator-server.js.', 'err');
+      return;
+    }
+    if(translating) return;
+    translating = true;
+    setStatus('Translating…');
+
+    const prompt = buildPrompt(text);
+    const nvKey = getNvidiaKey();
+    const attempts = keys.map((key, idx) => ({
+      label: 'Gemini key ' + (idx + 1),
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/' +
+           encodeURIComponent(MODEL) + ':generateContent?key=' + encodeURIComponent(key),
+      options: {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json' },
+        body: JSON.stringify({
+          contents:[{ parts:[{ text: prompt }] }],
+          generationConfig:{ temperature:0.2 }
+        })
+      },
+      extract: (data) => data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim()
+    }));
+    if(nvKey){
+      attempts.push({
+        label: 'NVIDIA backup',
+        url: 'https://integrate.api.nvidia.com/v1/chat/completions',
+        options: {
+          method:'POST',
+          headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + nvKey },
+          body: JSON.stringify({
+            model: NVIDIA_MODEL,
+            messages:[{ role:'user', content: prompt }],
+            temperature:0.2,
+            max_tokens:4096
+          })
+        },
+        timeout: 90000,
+        extract: (data) => data?.choices?.[0]?.message?.content?.trim()
+      });
+    }
+
+    let lastError = '';
+    for(let i = 0; i < attempts.length; i++){
+      const att = attempts[i];
+      try{
+        const res = await fetchWithTimeout(att.url, att.options, att.timeout);
+        const data = await res.json();
+        if(!res.ok){
+          lastError = (data && data.error && data.error.message) ? data.error.message : ('Unknown error (HTTP ' + res.status + ')');
+          if(i < attempts.length - 1) setStatus(att.label + ' did not work, trying the next…');
+          continue;
+        }
+        const result = att.extract(data);
+        if(result && hasWrongScript(result)){
+          lastError = 'The model gave a wrong-script answer.';
+          if(i < attempts.length - 1) setStatus('Bad answer from ' + att.label + ', trying the next…');
+          continue;
+        }
+        if(result){
+          output.textContent = result;
+          output.classList.remove('placeholder', 'fade');
+          void output.offsetWidth;
+          output.classList.add('fade');
+          // auto-copy (same convenience as the main app)
+          let copied = false;
+          try{ await navigator.clipboard.writeText(result); copied = true; }catch(e){}
+          setStatus(copied ? '✓ Copied to clipboard' : '✓ Translation ready', 'ok');
+          translating = false;
+          return;
+        }
+        lastError = 'The model returned an empty response.';
+        if(i < attempts.length - 1) setStatus(att.label + ' did not work, trying the next…');
+      }catch(err){
+        lastError = err.message;
+        if(i < attempts.length - 1) setStatus(att.label + ' did not work, trying the next…');
+      }
+    }
+    setStatus('All keys failed: ' + lastError, 'err');
+    translating = false;
+  }
+
+  // ----- auto-translate: wait until typing pauses, then translate -----
+  let debounceTimer = null;
+  input.addEventListener('input', () => {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(translate, 700);
+  });
+
+  // ----- copy button -----
+  copyBtn.addEventListener('click', async () => {
+    const text = output.textContent;
+    if(output.classList.contains('placeholder') || !text) return;
+    try{
+      await navigator.clipboard.writeText(text);
+      setStatus('✓ Copied', 'ok');
+    }catch(e){
+      setStatus('Copy failed', 'err');
+    }
+  });
+
+  // ----- Esc hides the popup -----
+  document.addEventListener('keydown', (e) => {
+    if(e.key === 'Escape'){
+      e.preventDefault();
+      window.close();
+    }
+  });
+</script>
+</body>
+</html>

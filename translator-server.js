@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const APP_FILE = path.join(__dirname, 'sinhala-to-english.html');
+const POPUP_FILE = path.join(__dirname, 'translator-popup.html');
 const PORT_FILE = path.join(__dirname, 'translator-port.txt');
 const ENV_FILE = path.join(__dirname, '.env');
 const START_PORT = 8899;
@@ -64,6 +65,22 @@ function injectKeys(html) {
 }
 
 const server = http.createServer((req, res) => {
+  // Minimal pop-up window version (opened by the Ctrl+Alt+T hotkey helper)
+  if ((req.url || '').split('?')[0] === '/popup') {
+    fs.readFile(POPUP_FILE, (err, data) => {
+      if (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Could not read the popup file.');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store, no-cache, must-revalidate'
+      });
+      res.end(injectKeys(data.toString('utf8')));
+    });
+    return;
+  }
   fs.readFile(APP_FILE, (err, data) => {
     if (err) {
       res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
