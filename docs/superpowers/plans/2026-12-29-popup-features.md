@@ -228,9 +228,9 @@ git commit -m "popup: add typing hint chips (AI next-word suggestions)"
 - [ ] **Step 1: Syntax + served content**
 
 Extract the inline script, `node --check` → OK. Fetch `http://localhost:8899/popup` and
-confirm it contains `speakBtn`, `histPanel`, `hintBar`, and still has NO `addEventListener('input'`
-on translate (hints use their own listener — confirm exactly one input listener exists and it
-only calls `scheduleHint`).
+confirm it contains `histPanel` and `hintBar`, does NOT contain `speakBtn` (Speak was
+cancelled), and has exactly one `addEventListener('input'` — the hint listener, which
+clears stale chips and calls `scheduleHint`.
 
 - [ ] **Step 2: End-to-end in browser**
 
