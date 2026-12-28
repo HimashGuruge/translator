@@ -3,6 +3,9 @@
 **Date:** 2026-12-29
 **Status:** Approved by user via MCQ (all four recommended options chosen)
 
+> **Update (2026-12-29, after approval):** the user removed the Speak feature
+> ("do not need speaker"). Reverted in commit 004beac. Speak references below are removed.
+
 ## Intent
 
 Bring three features from the main app (`sinhala-to-english.html`) into the small
@@ -11,7 +14,6 @@ compact (460×640) and fast.
 
 ## Goals
 
-- **Speak** — read the English translation aloud with the browser's built-in speech.
 - **History** — browse, load, and delete recent translations; share the list with the main app.
 - **Typing hints** — suggest the next word(s) while typing Sinhala or Singlish.
 
@@ -38,9 +40,10 @@ compact (460×640) and fast.
 
 1. **Hints:** clickable chips under the input (not ghost text + Tab).
 2. **History panel:** slides over the output area when 🕘 is clicked.
-3. **Speak button:** sits on the "ENGLISH" label row, right side.
-4. **History item click:** loads Sinhala into the input and English into the output
+3. **History item click:** loads Sinhala into the input and English into the output
    (same as the main app).
+
+(The Speak-button placement decision was withdrawn with the feature.)
 
 ## Layout
 
@@ -51,7 +54,7 @@ compact (460×640) and fast.
 │ │ type Sinhala here…               │ │
 │ └──────────────────────────────────┘ │
 │ [යනවා] [කොහොමද] [නැහැ]   ← hint chips│  (only while typing)
-│ ENGLISH                        🔊    │
+│ ENGLISH                              │
 │ ┌──────────────────────────────────┐ │
 │ │ translation output               │ │
 │ │  (history panel covers this      │ │
@@ -63,9 +66,6 @@ compact (460×640) and fast.
 
 ## Behaviour details
 
-- **Speak:** 🔊 reads the output text (en-US voice). While speaking the button shows
-  ⏹ Stop; clicking it stops. Empty/placeholder output → silent no-op. Clear, Esc,
-  and loading a history item all stop speech first.
 - **History:** 🕘 toggles the panel over the output area. Each row shows the English
   (bold), the Sinhala (muted), and "n min ago"; ✕ deletes the row. Clicking a row loads
   it and closes the panel. A new successful translation also closes the panel. Saving

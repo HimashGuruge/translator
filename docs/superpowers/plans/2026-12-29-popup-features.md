@@ -33,18 +33,19 @@ verified in a real browser with `agent-browser` (session name `popupfeat`) again
 
 ## Review Focus
 
-- Speak clicked while output is empty/placeholder → silent no-op, button stays 🔊.
-- Speak clicked while already speaking → stops and resets to 🔊.
 - History item clicked while a translation is in flight → the late result must NOT
   overwrite the loaded item (reuse the `runId` guard; also reset `translating`).
-- Clear while speaking / hints visible / history open → speech stops, chips hide, panel closes.
+- Clear while hints visible / history open → chips hide, panel closes.
 - Hint request with no API key, or server down → stay silent, no error shown.
 - Hint answer arrives after the text changed → discarded (reqId + text check).
 - Singlish vs Sinhala style: suggestions match the style of the last typed word.
 
 ---
 
-### Task 1: Speak button
+### Task 1: Speak button — CANCELLED
+
+> **Cancelled by user 2026-12-29 ("do not need speaker").** Commit 5640d6a reverted in
+> 004beac. Do not implement. Task 2 no longer consumes `stopSpeaking()`.
 
 **Files:**
 - Modify: `translator-popup.html`
@@ -99,7 +100,8 @@ git commit -m "popup: add Speak button (read translation aloud)"
 - Modify: `translator-popup.html`
 
 **Interfaces:**
-- Consumes: `stopSpeaking()` (Task 1), `runId`/`translating` (existing translate guard).
+- Consumes: `runId`/`translating` (existing translate guard). (Task 1's `stopSpeaking()` is
+  cancelled — nothing to stop.)
 - Produces: `loadHistory() -> Array<{s,o,d,t}>`, `saveHistoryItem(src, out)`,
   `timeAgo(t) -> string`, `escapeHtml(s) -> string`, `renderHistory()`,
   `#histBtn`, `#histPanel`, `closeHistPanel()`.
@@ -128,7 +130,7 @@ Port from the main app (L2745–2800), adapted:
 - `renderHistory()` — fills the panel list; empty state text "No translations yet — your
   recent ones will appear here automatically."; each row shows English (bold), Sinhala
   (muted), timeAgo, and a ✕ delete button; header count updates.
-- Row click → `stopSpeaking(); runId++; translating=false;` load `h.s` into input, `h.o` into
+- Row click → `runId++; translating=false;` load `h.s` into input, `h.o` into
   output (remove `placeholder`, add `fade`), `closeHistPanel()`, focus input.
   ✕ click → splice item, save, re-render (stopPropagation so it does not load the row).
 - `#histBtn` click toggles the panel (render on open). `closeHistPanel()` hides it.
@@ -233,8 +235,8 @@ only calls `scheduleHint`).
 - [ ] **Step 2: End-to-end in browser**
 
 Fresh session: type Sinhala → chips appear → Enter → translation appears, saved to history,
-panel closed → Speak reads it → 🕘 shows it → click item → loads → Clear wipes everything
-(input, output, status, chips hidden, speech stopped).
+panel closed → 🕘 shows it → click item → loads → Clear wipes everything
+(input, output, status, chips hidden).
 
 - [ ] **Step 3: Confirm Enter-only behaviour is intact**
 
