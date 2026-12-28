@@ -79,31 +79,7 @@
   #output.fade{ animation:fadeIn .25s ease; }
   @keyframes fadeIn{ from{ opacity:0; transform:translateY(3px);} to{ opacity:1; transform:none;} }
 
-  /* ----- output wrapper + history panel ----- */
-  .outWrap{ position:relative; flex:1; min-height:0; display:flex; flex-direction:column; }
   .hidden{ display:none; }
-  #histPanel{
-    position:absolute; inset:0; z-index:5;
-    background:var(--card); border:1px solid var(--line); border-radius:12px;
-    display:flex; flex-direction:column; overflow:hidden;
-  }
-  .histHead{
-    display:flex; align-items:center; justify-content:space-between;
-    padding:8px 12px; border-bottom:1px solid var(--line);
-    font-size:12px; font-weight:700; color:var(--muted);
-    text-transform:uppercase; letter-spacing:.6px;
-  }
-  #histClose{ background:transparent; border:none; color:var(--faint); font-size:14px; cursor:pointer; padding:2px 6px; }
-  #histClose:hover{ color:var(--ink); }
-  #histList{ flex:1; min-height:0; overflow-y:auto; }
-  .hist-row{ position:relative; padding:10px 34px 10px 12px; border-bottom:1px solid var(--line); cursor:pointer; }
-  .hist-row:hover{ background:var(--accent-soft); }
-  .hist-row .h-meta{ font-size:11px; color:var(--faint); margin-bottom:2px; }
-  .hist-row .h-si{ font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .hist-row .h-en{ font-size:15px; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .hist-del{ position:absolute; top:8px; right:8px; background:transparent; border:none; color:var(--faint); font-size:13px; cursor:pointer; }
-  .hist-del:hover{ color:#B91C1C; }
-  .hist-empty{ padding:16px 12px; font-size:13px; color:var(--faint); }
 
   /* ----- footer: status + copy ----- */
   .foot{
@@ -114,14 +90,14 @@
            overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #status.err{ color:#B91C1C; }
   #status.ok{ color:#047857; }
-  #copyBtn, #clearBtn, #histBtn{
+  #copyBtn, #clearBtn{
     background:var(--card); color:var(--muted);
     border:1px solid var(--line-strong); border-radius:10px;
     padding:6px 14px; font-size:13px; font-weight:600; font-family:inherit;
     cursor:pointer; transition:color .15s, border-color .15s, background .15s;
     white-space:nowrap;
   }
-  #copyBtn:hover, #clearBtn:hover, #histBtn:hover{ color:var(--accent-deep); border-color:#93C5FD; background:var(--accent-soft); }
+  #copyBtn:hover, #clearBtn:hover{ color:var(--accent-deep); border-color:#93C5FD; background:var(--accent-soft); }
 </style>
 </head>
 <body>
@@ -134,21 +110,11 @@
   <textarea id="input" placeholder="Type Sinhala here…" spellcheck="false" autofocus></textarea>
   <div id="hintBar" class="hidden"></div>
 
-  <div class="outWrap">
-    <div class="outLabel">English</div>
-    <div id="output" class="placeholder">Your translation appears here…</div>
-    <div id="histPanel" class="hidden">
-      <div class="histHead">
-        <span>History <span id="histCount"></span></span>
-        <button id="histClose" type="button" title="Close history">✕</button>
-      </div>
-      <div id="histList"></div>
-    </div>
-  </div>
+  <div class="outLabel">English</div>
+  <div id="output" class="placeholder">Your translation appears here…</div>
 
   <div class="foot">
     <span id="status"></span>
-    <button id="histBtn" type="button" title="History">🕘</button>
     <button id="clearBtn" type="button">Clear</button>
     <button id="copyBtn" type="button">Copy</button>
   </div>
@@ -308,8 +274,6 @@
           output.classList.remove('placeholder', 'fade');
           void output.offsetWidth;
           output.classList.add('fade');
-          saveHistoryItem(text, result);
-          closeHistPanel();
           // auto-copy (same convenience as the main app)
           let copied = false;
           try{ await navigator.clipboard.writeText(result); copied = true; }catch(e){}
@@ -358,98 +322,15 @@
     output.classList.add('placeholder');
     output.classList.remove('fade');
     setStatus('');
-    closeHistPanel();
     hideHints();
     input.focus();
   });
 
-  // ----- history (shared with the main app: same localStorage key) -----
-  const histBtn   = document.getElementById('histBtn');
-  const histPanel = document.getElementById('histPanel');
-  const histList  = document.getElementById('histList');
-  const histCount = document.getElementById('histCount');
-  const histClose = document.getElementById('histClose');
-  const LS_HISTORY = 'sinhala_translator_history';
-
-  function loadHistory(){
-    try{ return JSON.parse(localStorage.getItem(LS_HISTORY)) || []; }
-    catch(e){ return []; }
-  }
-  function saveHistoryItem(src, out){
-    let list = loadHistory();
-    list.unshift({ s: src, o: out, d: 'si2en', t: Date.now() });
-    if(list.length > 30) list = list.slice(0, 30);
-    try{ localStorage.setItem(LS_HISTORY, JSON.stringify(list)); }catch(e){}
-    renderHistory();
-  }
-  function timeAgo(t){
-    const sec = Math.floor((Date.now() - t) / 1000);
-    if(sec < 60) return 'just now';
-    const min = Math.floor(sec / 60);
-    if(min < 60) return min + ' min ago';
-    const hr = Math.floor(min / 60);
-    if(hr < 24) return hr + ' hr ago';
-    const day = Math.floor(hr / 24);
-    return day + (day > 1 ? ' days' : ' day') + ' ago';
-  }
+  // ----- small helper -----
   function escapeHtml(s){
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
                     .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
-  function renderHistory(){
-    const list = loadHistory();
-    histCount.textContent = list.length ? '(' + list.length + ')' : '';
-    if(!list.length){
-      histList.innerHTML = '<p class="hist-empty">No translations yet — your recent ones will appear here automatically.</p>';
-      return;
-    }
-    histList.innerHTML = list.map((h, idx) =>
-      '<div class="hist-row" data-idx="' + idx + '">' +
-        '<div class="h-meta">' + timeAgo(h.t) + '</div>' +
-        '<div class="h-si">' + escapeHtml(h.s) + '</div>' +
-        '<div class="h-en">' + escapeHtml(h.o) + '</div>' +
-        '<button type="button" title="Delete this item" data-del="' + idx + '" class="hist-del">✕</button>' +
-      '</div>'
-    ).join('');
-  }
-  function closeHistPanel(){ histPanel.classList.add('hidden'); }
-
-  histBtn.addEventListener('click', () => {
-    if(histPanel.classList.contains('hidden')){
-      renderHistory();
-      histPanel.classList.remove('hidden');
-    }else{
-      closeHistPanel();
-    }
-  });
-  histClose.addEventListener('click', closeHistPanel);
-
-  histList.addEventListener('click', (e) => {
-    const del = e.target.closest('[data-del]');
-    if(del){
-      const list = loadHistory();
-      list.splice(Number(del.dataset.del), 1);
-      try{ localStorage.setItem(LS_HISTORY, JSON.stringify(list)); }catch(err){}
-      renderHistory();
-      return;
-    }
-    const row = e.target.closest('[data-idx]');
-    if(row){
-      const h = loadHistory()[Number(row.dataset.idx)];
-      if(h){
-        runId++;            // cancel any translation still running
-        translating = false;
-        input.value = h.s;
-        output.textContent = h.o;
-        output.classList.remove('placeholder', 'fade');
-        void output.offsetWidth;
-        output.classList.add('fade');
-        closeHistPanel();
-        input.focus();
-      }
-    }
-  });
-
   // ----- typing hints: AI suggests the next word(s) while you type -----
   const hintBar = document.getElementById('hintBar');
   let hintTimer = null;

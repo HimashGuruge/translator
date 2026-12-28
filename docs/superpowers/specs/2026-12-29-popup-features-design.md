@@ -5,6 +5,10 @@
 
 > **Update (2026-12-29, after approval):** the user removed the Speak feature
 > ("do not need speaker"). Reverted in commit 004beac. Speak references below are removed.
+>
+> **Update 2 (2026-12-29):** the user removed the History feature ("remove history
+> thing"). The History panel was implemented (commit 6de952b) and then removed from
+> the popup. History references below describe code that no longer exists there.
 
 ## Intent
 

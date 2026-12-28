@@ -94,7 +94,10 @@ git commit -m "popup: add Speak button (read translation aloud)"
 
 ---
 
-### Task 2: History panel
+### Task 2: History panel — CANCELLED
+
+> **Cancelled by user 2026-12-29 ("remove history thing").** Implemented in commit
+> 6de952b, then removed from the popup. Do not re-implement.
 
 **Files:**
 - Modify: `translator-popup.html`
