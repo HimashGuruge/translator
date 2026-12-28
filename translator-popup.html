@@ -264,11 +264,12 @@
     translating = false;
   }
 
-  // ----- auto-translate: wait until typing pauses, then translate -----
-  let debounceTimer = null;
-  input.addEventListener('input', () => {
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(translate, 700);
+  // ----- translate on Enter (no real-time translation while typing) -----
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();   // Enter means "translate now", not "new line"
+      translate();
+    }
   });
 
   // ----- copy button -----
